@@ -8,7 +8,7 @@ const baseUrl = getSiteBaseUrl();
 export const metadata: Metadata = {
   title: 'Contact Us — Request a Website Quote',
   description:
-    'Contact Charles Websites for web development, AI chatbot integration, M-Pesa e-commerce, and SEO in Kenya. Call 0112298275 or WhatsApp +254112298275.',
+    'Contact Charles Websites for web development, AI chatbot integration, M-Pesa e-commerce, and SEO in Kenya. Call 0184648538 or WhatsApp +254184648538.',
   alternates: {
     canonical: '/contact',
   },
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Contact Us — Request a Website Quote | Charles Websites',
     description:
-      'Call 0112298275, WhatsApp +254112298275, or submit a project inquiry online.',
+      'Call 0184648538, WhatsApp +254184648538, or submit a project inquiry online.',
     images: ['/assets/aistudio/CHARLES_WEBSITES_91d4851c.png'],
   },
 };

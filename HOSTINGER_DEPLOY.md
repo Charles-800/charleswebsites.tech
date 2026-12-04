@@ -15,7 +15,7 @@ NEXT_PUBLIC_SITE_URL=https://charleswebsites.tech
 NEXT_PUBLIC_PRODUCTION_URL=https://charleswebsites.tech
 
 # Email contact form delivery (Hostinger Email or Gmail App Password)
-CONTACT_RECIPIENT_EMAIL=ramoyacharles920@gmail.com
+CONTACT_RECIPIENT_EMAIL=info@charleswebsites.tech
 SMTP_HOST=smtp.hostinger.com
 SMTP_PORT=465
 SMTP_USER=

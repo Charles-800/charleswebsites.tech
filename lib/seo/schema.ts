@@ -28,7 +28,7 @@ export function buildOrganizationAndServiceSchema() {
     image: `${baseUrl}/assets/aistudio/GPM_4716_828be8f9.jpg`,
     description:
       'Web development, website design, e-commerce engineering, graphic design, technical SEO, and AI automation agency serving businesses across Kenya and remotely worldwide.',
-    telephone: '+254112298275',
+    telephone: '+254184648538',
     email: SITE_CONFIG.email,
     priceRange: 'KES 39,890 - Custom',
     areaServed: [
@@ -56,7 +56,7 @@ export function buildOrganizationAndServiceSchema() {
     ...(sameAs.length > 0 ? { sameAs } : {}),
     contactPoint: {
       '@type': 'ContactPoint',
-      telephone: '+254112298275',
+      telephone: '+254184648538',
       contactType: 'sales',
       email: SITE_CONFIG.email,
       areaServed: 'KE',

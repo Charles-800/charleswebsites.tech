@@ -87,7 +87,7 @@ export const SERVICE_LANDING_PAGES: Record<string, SeoLandingPageData> = {
     deliverables: [
       'Custom responsive design tailored to your brand identity',
       'Clean H1–H3 structure, XML sitemap, robots.txt, and meta tags',
-      'Direct WhatsApp, click-to-call (0112298275-style mobile actions), and working contact forms',
+      'Direct WhatsApp, click-to-call (0184648538-style mobile actions), and working contact forms',
       'SSL HTTPS configuration and security headers',
       'Cross-browser testing before launch and post-launch handover',
       'Transparent pricing starting at KES 39,890 (Starter) and KES 52,660 (Business)',
@@ -101,7 +101,7 @@ export const SERVICE_LANDING_PAGES: Record<string, SeoLandingPageData> = {
       {
         question: 'Which cities in Kenya do you serve for website development?',
         answer:
-          'We work directly with clients in Nairobi, Mombasa, Nanyuki, Kisumu, Nakuru, and across Kenya—as well as remote international businesses—via structured online discovery, phone (0112298275), and WhatsApp (+254112298275).',
+          'We work directly with clients in Nairobi, Mombasa, Nanyuki, Kisumu, Nakuru, and across Kenya—as well as remote international businesses—via structured online discovery, phone (0184648538), and WhatsApp (+254184648538).',
       },
       {
         question: 'Can you redesign my existing WordPress or company website?',

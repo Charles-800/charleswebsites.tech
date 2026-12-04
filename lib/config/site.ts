@@ -49,15 +49,15 @@ export const SITE_CONFIG = {
   title: 'Web Developer & AI Engineer',
   productionDomain: 'charleswebsites.tech',
   productionUrl: PRODUCTION_SITE_URL,
-  phoneDisplay: '0112298275',
-  phoneHref: 'tel:+254112298275',
-  whatsappNumber: '254112298275',
-  whatsappDisplay: '+254112298275',
+  phoneDisplay: '0184648538',
+  phoneHref: 'tel:+254184648538',
+  whatsappNumber: '254184648538',
+  whatsappDisplay: '+254184648538',
   currency: 'KES',
   location: 'Kenya',
   serviceAreas: ['Kenya', 'Nairobi', 'Mombasa', 'Nanyuki', 'Kisumu', 'Nakuru', 'Worldwide (Remote)'],
-  email: 'ramoyacharles920@gmail.com',
-  emailHref: 'mailto:ramoyacharles920@gmail.com',
+  email: 'info@charleswebsites.tech',
+  emailHref: 'mailto:info@charleswebsites.tech',
   gbpUrl:
     process.env.NEXT_PUBLIC_GBP_URL && process.env.NEXT_PUBLIC_GBP_URL.startsWith('http')
       ? process.env.NEXT_PUBLIC_GBP_URL
