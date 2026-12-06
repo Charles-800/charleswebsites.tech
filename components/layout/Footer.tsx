@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Phone, MessageCircle, ArrowUpRight, Mail } from 'lucide-react';
+import { Phone, MessageCircle, ArrowUpRight, Mail, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { SITE_CONFIG, buildWhatsAppUrl } from '@/lib/config/site';
 import { RevealBlock } from '@/components/ui/MotionPrimitives';
@@ -87,6 +87,22 @@ export default function Footer() {
               <li>
                 <Link href="/contact" className="inline-block transition-all duration-200 hover:translate-x-1 hover:text-[#8B5CF6]">
                   {t.nav.contact}
+                </Link>
+              </li>
+              <li>
+                <Link href="/book-appointment" className="inline-block font-semibold text-white transition-all duration-200 hover:translate-x-1 hover:text-[#8B5CF6]">
+                  {t.nav.bookAppointment}
+                </Link>
+              </li>
+              <li>
+                <Link href="/appointment-status" className="inline-block transition-all duration-200 hover:translate-x-1 hover:text-[#8B5CF6]">
+                  Appointment Status
+                </Link>
+              </li>
+              <li>
+                <Link href="/admin" className="inline-flex items-center gap-1.5 font-semibold text-[#C4A5FF] transition-all duration-200 hover:translate-x-1 hover:text-white">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>{t.nav.adminPortal}</span>
                 </Link>
               </li>
             </ul>
@@ -232,6 +248,9 @@ export default function Footer() {
             © {currentYear} {SITE_CONFIG.name} — {SITE_CONFIG.title}. {t.footer.rightsReserved}
           </p>
           <div className="flex flex-wrap items-center gap-4">
+            <Link href="/admin" className="font-semibold text-[#C4A5FF] hover:text-white transition-colors">
+              Admin Portal
+            </Link>
             <Link href="/privacy-policy" className="hover:text-[#8B5CF6] transition-colors">
               Privacy Policy
             </Link>

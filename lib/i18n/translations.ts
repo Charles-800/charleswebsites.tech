@@ -13,6 +13,8 @@ export interface TranslationSchema {
     contactMe: string;
     callUs: string;
     whatsappUs: string;
+    bookAppointment: string;
+    adminPortal: string;
     languageLabel: string;
   };
   hero: {
@@ -286,6 +288,8 @@ export const TRANSLATIONS: Record<Locale, TranslationSchema> = {
       contactMe: 'CONTACT ME',
       callUs: 'Call 0184648538',
       whatsappUs: 'WhatsApp',
+      bookAppointment: 'BOOK APPOINTMENT',
+      adminPortal: 'Admin Portal',
       languageLabel: 'Language',
     },
     hero: {
@@ -297,7 +301,7 @@ export const TRANSLATIONS: Record<Locale, TranslationSchema> = {
       headlinePost: ' FORWARD.',
       supportingText:
         'Website design and web development in Kenya built for real business growth. From fast company websites and M-Pesa e-commerce stores to practical AI chatbots, Charles Websites helps businesses attract customers and automate inquiries.',
-      primaryCta: 'START YOUR PROJECT',
+      primaryCta: 'BOOK A CONSULTATION',
       secondaryCta: 'VIEW OUR WORK',
       whatsappCta: 'CHAT ON WHATSAPP',
       trustStatement: 'Serving Nairobi, Mombasa, Nanyuki, Kisumu, Nakuru, and global remote clients.',
@@ -1013,6 +1017,8 @@ export const TRANSLATIONS: Record<Locale, TranslationSchema> = {
       contactMe: 'WASILIANA NAMI',
       callUs: 'Piga 0184648538',
       whatsappUs: 'WhatsApp',
+      bookAppointment: 'WEKA MIADI',
+      adminPortal: 'Admin Portal',
       languageLabel: 'Lugha',
     },
     hero: {
@@ -1024,7 +1030,7 @@ export const TRANSLATIONS: Record<Locale, TranslationSchema> = {
       headlinePost: ' YAKO.',
       supportingText:
         'Kuanzia tovuti za kisasa za biashara hadi mifumo mahiri ya AI, Charles Websites husaidia biashara kujenga uwepo imara mtandaoni, kuvutia wateja, na kuendesha ukuaji kiotomatiki.',
-      primaryCta: 'ANZA MRADI WAKO',
+      primaryCta: 'WEKA USHAURI',
       secondaryCta: 'TAZAMA KAZI ZETU',
       whatsappCta: 'ZUNGUMZA KWA WHATSAPP',
       trustStatement: 'Fikra za ubunifu. Teknolojia imara. Matokeo halisi ya kibiashara.',
@@ -1447,7 +1453,7 @@ export const TRANSLATIONS: Record<Locale, TranslationSchema> = {
       headline: 'UKO TAYARI KUINUA BIASHARA YAKO HADI KIWANGO KIFUATACHO?',
       supportingText:
         'Hebu tutengeneze tovuti au suluhu ya AI itakayosaidia biashara yako kung’ara na kukua.',
-      primaryBtn: 'ANZA MRADI WAKO',
+      primaryBtn: 'WEKA MIADI',
       whatsappBtn: 'ZUNGUMZA NASI KWA WHATSAPP',
       whatsappPrefill:
         'Hello Charles Websites, I would like to discuss building a website or AI solution for my business.',

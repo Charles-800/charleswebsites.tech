@@ -196,7 +196,7 @@ export default function BlogPostClient({ article, relatedArticles }: BlogPostCli
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link
-                  href="/contact"
+                  href="/book-appointment"
                   className="btn-primary-cta inline-flex items-center gap-2 rounded-xl px-5 py-3 text-xs font-bold tracking-wider"
                 >
                   <span>{t.finalCta.primaryBtn}</span>

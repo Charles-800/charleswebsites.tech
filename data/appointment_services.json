@@ -1,0 +1,82 @@
+[
+  {
+    "id": "website-dev",
+    "name": "Website Design and Development",
+    "nameSw": "Ubunifu na Ujenzi wa Tovuti",
+    "description": "Custom responsive business websites, landing pages, and web apps built for speed and conversion.",
+    "descriptionSw": "Tovuti za biashara zilizobinafsishwa, kurasa za kutua, na programu za mtandao zenye kasi.",
+    "durationMinutes": 30,
+    "defaultMeetingType": "both",
+    "isActive": true
+  },
+  {
+    "id": "graphic-design",
+    "name": "Graphic Design",
+    "nameSw": "Ubunifu wa Picha na Chapa",
+    "description": "Professional brand identity, logos, marketing posters, and social media graphics.",
+    "descriptionSw": "Utambulisho wa chapa ya kitaalamu, nembo, mabango ya masoko, na picha za mitandao ya kijamii.",
+    "durationMinutes": 30,
+    "defaultMeetingType": "online",
+    "isActive": true
+  },
+  {
+    "id": "ai-automation",
+    "name": "AI Automation and AI Integration",
+    "nameSw": "Uhandisi wa AI na Uotomatishaji",
+    "description": "Grounded AI website assistants, 24/7 lead triage, and operational workflow automation.",
+    "descriptionSw": "Wasaidizi wa AI wa tovuti, uchambuzi wa wateja 24/7, na uotomatishaji wa mifumo ya biashara.",
+    "durationMinutes": 45,
+    "defaultMeetingType": "online",
+    "isActive": true
+  },
+  {
+    "id": "custom-software",
+    "name": "Custom Software Development",
+    "nameSw": "Utengenezaji wa Software Maalum",
+    "description": "Bespoke business software, CRM/ERP platforms, and scalable REST APIs.",
+    "descriptionSw": "Software maalum za biashara, mifumo ya CRM/ERP, na REST APIs zenye uwezo wa kukua.",
+    "durationMinutes": 45,
+    "defaultMeetingType": "both",
+    "isActive": true
+  },
+  {
+    "id": "mobile-apps",
+    "name": "Mobile Application Development",
+    "nameSw": "Utengenezaji wa Apps za Simu",
+    "description": "High-performance Android and iOS mobile applications tailored to your users.",
+    "descriptionSw": "Programu za simu za Android na iOS zenye kasi kubwa zilizoundwa kwa ajili ya watumiaji wako.",
+    "durationMinutes": 45,
+    "defaultMeetingType": "online",
+    "isActive": true
+  },
+  {
+    "id": "digital-marketing",
+    "name": "Digital Marketing",
+    "nameSw": "Masoko ya Kidijitali",
+    "description": "Targeted digital growth campaigns, technical SEO, and conversion optimization.",
+    "descriptionSw": "Kampeni za ukuaji wa kidijitali, SEO ya kiufundi, na uboreshaji wa mauzo.",
+    "durationMinutes": 30,
+    "defaultMeetingType": "online",
+    "isActive": true
+  },
+  {
+    "id": "ecommerce",
+    "name": "E-commerce Development",
+    "nameSw": "Ujenzi wa Maduka ya Mtandaoni",
+    "description": "Online shopping platforms with product catalogs, shopping carts, and M-Pesa / Paystack checkout.",
+    "descriptionSw": "Mifumo ya maduka ya mtandaoni yenye katalogi za bidhaa, mikokoteni, na malipo ya M-Pesa.",
+    "durationMinutes": 45,
+    "defaultMeetingType": "both",
+    "isActive": true
+  },
+  {
+    "id": "general-consultation",
+    "name": "General Business Consultation",
+    "nameSw": "Ushauri wa Jumla wa Biashara",
+    "description": "Strategic digital advisory session to map out your technology roadmap and growth strategy.",
+    "descriptionSw": "Kikao cha ushauri wa kimkakati wa kidijitali ili kupanga mwongozo wako wa teknolojia na ukuaji.",
+    "durationMinutes": 30,
+    "defaultMeetingType": "both",
+    "isActive": true
+  }
+]

@@ -24,7 +24,7 @@ export default function PortfolioClient() {
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
             <Link
-              href="/contact"
+              href="/book-appointment"
               className="btn-primary-cta inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-7 py-3.5 text-xs font-extrabold tracking-wider whitespace-nowrap"
             >
               <span>{t.finalCta.primaryBtn}</span>

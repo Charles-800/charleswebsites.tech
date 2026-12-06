@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
@@ -136,36 +137,56 @@ export default function HomeClient({
   return (
     <div>
       {/* SECTION 1: HERO */}
-      <section className="relative overflow-hidden bg-white pt-10 pb-16 sm:pt-14 sm:pb-24 lg:pt-20 lg:pb-28">
-        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+      <section className="relative overflow-hidden bg-[#0A0A0E] pt-12 pb-20 sm:pt-16 sm:pb-28 lg:pt-24 lg:pb-32 text-white">
+        {/* Background Code Image with High Visibility */}
+        <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+          <Image
+            src="/assets/aistudio/pexels-peaky-31343630_547d45d1.jpg"
+            alt="Coding and Software Engineering Background"
+            fill
+            priority
+            quality={90}
+            sizes="100vw"
+            className="object-cover object-center opacity-65 scale-105"
+          />
+          {/* Balanced overlay to keep code visible while ensuring text readability */}
+          <div className="absolute inset-0 bg-gradient-to-r from-black/82 via-black/68 to-black/55 backdrop-blur-[0.5px]" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/50" />
+          {/* Subtle neon glow accents matching brand colors */}
+          <div className="absolute -top-24 -left-24 h-96 w-96 rounded-full bg-[#7137D8]/20 blur-3xl" />
+          <div className="absolute bottom-0 right-0 h-96 w-96 rounded-full bg-[#E5092F]/15 blur-3xl" />
+        </div>
+
+        <div className="relative z-10 mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-10">
-            {/* Left Column — Keep opacity visible on initial paint for optimal LCP */}
+            {/* Left Column — Frosted glass card wrapper for maximum text readability over visible code */}
             <motion.div
               initial={{ opacity: 1, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-6 space-y-6"
+              className="lg:col-span-6 space-y-6 rounded-3xl border border-white/15 bg-black/50 p-6 sm:p-8 backdrop-blur-md shadow-2xl"
             >
-              <p className="text-xs font-bold tracking-widest text-[#7137D8]">
+              <p className="inline-flex items-center gap-2 rounded-full bg-[#7137D8]/25 border border-[#7137D8]/40 px-3.5 py-1.5 text-xs font-bold tracking-widest text-[#C4A5FF] backdrop-blur-md">
+                <Sparkles className="h-3.5 w-3.5 text-[#C4A5FF]" />
                 {t.hero.kicker}
               </p>
 
-              <h1 className="font-[family-name:var(--font-jakarta)] text-[34px] leading-[1.12] font-extrabold tracking-tight text-[#151515] sm:text-5xl lg:text-[52px]">
+              <h1 className="font-[family-name:var(--font-jakarta)] text-[34px] leading-[1.12] font-extrabold tracking-tight text-white sm:text-5xl lg:text-[52px]">
                 {t.hero.headlinePre}
-                <span className="text-[#E5092F]">{t.hero.headlineAccentRed}</span>
+                <span className="text-[#FF3355] drop-shadow-[0_2px_12px_rgba(229,9,47,0.5)]">{t.hero.headlineAccentRed}</span>
                 {t.hero.headlineMid}
-                <span className="text-[#7137D8]">{t.hero.headlineAccentPurple}</span>
+                <span className="text-[#C4A5FF] drop-shadow-[0_2px_12px_rgba(113,55,216,0.5)]">{t.hero.headlineAccentPurple}</span>
                 {t.hero.headlinePost}
               </h1>
 
-              <p className="max-w-xl text-base leading-relaxed text-[#686868] sm:text-lg">
+              <p className="max-w-xl text-base leading-relaxed text-zinc-300 sm:text-lg">
                 {t.hero.supportingText}
               </p>
 
               <div className="flex flex-wrap items-center gap-3.5 pt-2">
                 <Link
-                  href="/contact"
-                  className="btn-primary-cta inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-xs font-extrabold tracking-wider whitespace-nowrap"
+                  href="/book-appointment"
+                  className="btn-primary-cta inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-xs font-extrabold tracking-wider whitespace-nowrap shadow-xl shadow-[#E5092F]/30"
                 >
                   <span>{t.hero.primaryCta}</span>
                   <ArrowRight className="h-4 w-4" />
@@ -173,7 +194,7 @@ export default function HomeClient({
 
                 <Link
                   href="/portfolio"
-                  className="btn-secondary-outline inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-xs font-bold tracking-wider whitespace-nowrap"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-6 py-3.5 text-xs font-bold tracking-wider text-white backdrop-blur-md transition-all hover:bg-white/20 hover:border-[#7137D8] whitespace-nowrap shadow-lg"
                 >
                   <span>{t.hero.secondaryCta}</span>
                 </Link>
@@ -182,15 +203,15 @@ export default function HomeClient({
                   href={heroWhatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="link-interactive group inline-flex min-h-[44px] items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-bold text-[#151515] hover:bg-[#F7F7F9] hover:text-[#7137D8] whitespace-nowrap"
+                  className="link-interactive group inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/20 bg-black/50 px-3.5 py-2 text-xs font-bold text-white backdrop-blur-md hover:bg-white/15 hover:text-[#C4A5FF] whitespace-nowrap"
                 >
-                  <MessageCircle className="h-4 w-4 text-[#E5092F] transition-transform duration-200 group-hover:scale-110" />
+                  <MessageCircle className="h-4 w-4 text-[#FF3355] transition-transform duration-200 group-hover:scale-110" />
                   <span>{t.hero.whatsappCta}</span>
                 </a>
               </div>
 
-              <div className="pt-4 border-t border-[#E8E8EC]">
-                <p className="text-sm font-medium text-[#686868]">{t.hero.trustStatement}</p>
+              <div className="pt-4 border-t border-white/20">
+                <p className="text-sm font-medium text-zinc-300">{t.hero.trustStatement}</p>
               </div>
             </motion.div>
 
@@ -620,7 +641,7 @@ export default function HomeClient({
             </p>
             <div className="pt-4 flex flex-col items-center justify-center gap-4 sm:flex-row">
               <Link
-                href="/contact"
+                href="/book-appointment"
                 className="btn-primary-cta inline-flex min-h-[50px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl px-7 py-3.5 text-xs font-extrabold tracking-wider whitespace-nowrap"
               >
                 <span>{t.finalCta.primaryBtn}</span>

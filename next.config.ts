@@ -25,7 +25,7 @@ const nextConfig: NextConfig = {
   },
   images: {
     formats: ['image/avif', 'image/webp'],
-    qualities: [75, 85],
+    qualities: [75, 85, 90],
     dangerouslyAllowSVG: true,
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
     localPatterns: [
@@ -104,6 +104,7 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  serverExternalPackages: ['mysql2', 'nodemailer'],
   experimental: {
     optimizePackageImports: ['lucide-react', 'motion'],
   },

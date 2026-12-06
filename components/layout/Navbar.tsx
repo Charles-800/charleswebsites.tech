@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { Menu, X, Phone, MessageCircle, Globe } from 'lucide-react';
+import { Menu, X, Phone, MessageCircle, Globe, ShieldCheck, CalendarCheck } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { SITE_CONFIG, buildWhatsAppUrl } from '@/lib/config/site';
@@ -69,7 +69,7 @@ export default function Navbar() {
           className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-[#E5092F] via-[#7137D8] to-[#8B5CF6]"
         />
       )}
-      <div className="mx-auto flex h-[76px] sm:h-[84px] lg:h-[88px] max-w-[1280px] items-center justify-between gap-2 sm:gap-6 px-3 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-[76px] sm:h-[84px] lg:h-[88px] max-w-[1280px] items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 lg:px-8">
         {/* Zone 1: Brand Logo & Wordmark */}
         <Link
           href="/"
@@ -78,7 +78,7 @@ export default function Navbar() {
             setMobileOpen(false);
             setNavTarget({ from: pathname, to: '/' });
           }}
-          className="group flex min-w-0 items-center gap-2.5 sm:gap-3.5 text-[#151515] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7137D8] rounded-xl active:scale-[0.98] transition-transform duration-150"
+          className="group flex min-w-0 items-center gap-2 sm:gap-3 text-[#151515] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7137D8] rounded-xl active:scale-[0.98] transition-transform duration-150"
         >
           <Image
             src="/assets/aistudio/CHARLES_WEBSITES_91d4851c.png"
@@ -87,9 +87,9 @@ export default function Navbar() {
             height={72}
             priority
             referrerPolicy="no-referrer"
-            className="h-14 w-14 sm:h-16 sm:w-16 lg:h-[72px] lg:w-[72px] shrink-0 rounded-xl bg-[#0C152B] object-cover shadow-sm ring-1 ring-[#151515]/15 transition-all duration-300 ease-out group-hover:scale-105 group-hover:ring-[#7137D8]/50 group-hover:shadow-md"
+            className="h-12 w-12 sm:h-14 sm:w-14 xl:h-16 xl:w-16 shrink-0 rounded-xl bg-[#0C152B] object-cover shadow-sm ring-1 ring-[#151515]/15 transition-all duration-300 ease-out group-hover:scale-105 group-hover:ring-[#7137D8]/50 group-hover:shadow-md"
           />
-          <span className="truncate font-[family-name:var(--font-jakarta)] text-[14px] font-extrabold tracking-tight text-[#151515] transition-colors duration-200 group-hover:text-[#7137D8] sm:text-lg lg:text-xl">
+          <span className="truncate font-[family-name:var(--font-jakarta)] text-[13px] font-extrabold tracking-tight text-[#151515] transition-colors duration-200 group-hover:text-[#7137D8] sm:text-base xl:text-lg">
             CHARLES <span className="text-[#E5092F]">WEBSITES</span>
           </span>
         </Link>
@@ -97,7 +97,7 @@ export default function Navbar() {
         {/* Zone 2: Desktop Navigation Links */}
         <nav
           aria-label="Primary Navigation"
-          className="hidden lg:flex items-center gap-5 xl:gap-7"
+          className="hidden lg:flex items-center gap-3 xl:gap-5"
         >
           {navItems.map((item) => {
             const active = isActive(item.href);
@@ -110,7 +110,7 @@ export default function Navbar() {
                 onFocus={() => router.prefetch(item.href)}
                 onTouchStart={() => router.prefetch(item.href)}
                 onClick={() => setNavTarget({ from: pathname, to: item.href })}
-                className={`relative whitespace-nowrap shrink-0 py-1 text-sm font-medium transition-colors duration-200 active:scale-[0.97] ${
+                className={`relative whitespace-nowrap shrink-0 py-1 text-[13px] xl:text-sm font-medium transition-colors duration-200 active:scale-[0.97] ${
                   active
                     ? 'text-[#7137D8] font-semibold'
                     : 'nav-link-underline text-[#151515] hover:text-[#7137D8]'
@@ -130,8 +130,8 @@ export default function Navbar() {
           })}
         </nav>
 
-        {/* Zone 3: Desktop Language Switcher + Primary CTA */}
-        <div className="hidden lg:flex items-center gap-3 shrink-0">
+        {/* Zone 3: Desktop Language Switcher + Admin Portal + CTAs */}
+        <div className="hidden lg:flex items-center gap-2 shrink-0">
           <div
             className="flex items-center rounded-lg border border-[#E8E8EC] bg-[#F7F7F9] p-0.5"
             role="group"
@@ -140,7 +140,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={() => setLocale('en')}
-              className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-2 py-1.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 locale === 'en'
                   ? 'bg-white text-[#151515] shadow-xs'
                   : 'text-[#686868] hover:text-[#7137D8]'
@@ -152,7 +152,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={() => setLocale('sw')}
-              className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-2 py-1.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 locale === 'sw'
                   ? 'bg-white text-[#151515] shadow-xs'
                   : 'text-[#686868] hover:text-[#7137D8]'
@@ -164,6 +164,35 @@ export default function Navbar() {
           </div>
 
           <Link
+            href="/admin"
+            prefetch={true}
+            onClick={() => {
+              setMobileOpen(false);
+              setNavTarget({ from: pathname, to: '/admin' });
+            }}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-[11px] xl:text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
+              pathname.startsWith('/admin')
+                ? 'border-[#7137D8] bg-[#7137D8] text-white shadow-sm'
+                : 'border-[#151515]/20 bg-[#151515] text-white hover:border-[#7137D8] hover:bg-[#7137D8]'
+            }`}
+          >
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>{t.nav.adminPortal}</span>
+          </Link>
+
+          <Link
+            href="/book-appointment"
+            prefetch={true}
+            onClick={() => {
+              setMobileOpen(false);
+              setNavTarget({ from: pathname, to: '/book-appointment' });
+            }}
+            className="inline-flex items-center justify-center rounded-lg border border-[#7137D8]/30 bg-[#7137D8]/10 px-3 xl:px-3.5 py-2 text-[11px] xl:text-xs font-bold text-[#7137D8] hover:bg-[#7137D8] hover:text-white transition-all whitespace-nowrap shrink-0"
+          >
+            {t.nav.bookAppointment}
+          </Link>
+
+          <Link
             href="/contact"
             prefetch={true}
             onMouseEnter={() => router.prefetch('/contact')}
@@ -171,14 +200,27 @@ export default function Navbar() {
               setMobileOpen(false);
               setNavTarget({ from: pathname, to: '/contact' });
             }}
-            className="btn-primary-cta inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-xs font-bold tracking-wide whitespace-nowrap shrink-0"
+            className="btn-primary-cta inline-flex items-center justify-center rounded-lg px-3.5 xl:px-4 py-2 text-[11px] xl:text-xs font-bold tracking-wide whitespace-nowrap shrink-0"
           >
             {t.nav.contactMe}
           </Link>
         </div>
 
         {/* Mobile Controls (Always visible below lg) */}
-        <div className="flex lg:hidden items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 shrink-0">
+          <Link
+            href="/admin"
+            prefetch={true}
+            onClick={() => {
+              setMobileOpen(false);
+              setNavTarget({ from: pathname, to: '/admin' });
+            }}
+            className="inline-flex h-10 items-center gap-1 rounded-lg border border-[#151515]/20 bg-[#151515] px-2.5 text-[11px] font-bold text-white hover:bg-[#7137D8] active:scale-95 transition-all whitespace-nowrap"
+            aria-label={t.nav.adminPortal}
+          >
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#C4A5FF]" />
+            <span>Portal</span>
+          </Link>
           <button
             type="button"
             onClick={() => setLocale(locale === 'en' ? 'sw' : 'en')}
@@ -292,6 +334,41 @@ export default function Navbar() {
           </div>
 
           <div className="mt-5 grid grid-cols-1 gap-3 border-t border-[#E8E8EC] pt-5 sm:grid-cols-2">
+            <Link
+              href="/admin"
+              prefetch={true}
+              onClick={() => {
+                setMobileOpen(false);
+                setNavTarget({ from: pathname, to: '/admin' });
+              }}
+              className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-3 text-sm font-extrabold text-white hover:bg-[#7137D8] transition-all sm:col-span-2"
+            >
+              <ShieldCheck className="h-4 w-4 text-[#C4A5FF]" />
+              <span>{t.nav.adminPortal}</span>
+            </Link>
+            <Link
+              href="/book-appointment"
+              prefetch={true}
+              onClick={() => {
+                setMobileOpen(false);
+                setNavTarget({ from: pathname, to: '/book-appointment' });
+              }}
+              className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#7137D8]/40 bg-[#7137D8]/10 px-5 py-3 text-sm font-extrabold text-[#7137D8] hover:bg-[#7137D8] hover:text-white transition-all"
+            >
+              <CalendarCheck className="h-4 w-4" />
+              <span>{t.nav.bookAppointment}</span>
+            </Link>
+            <Link
+              href="/appointment-status"
+              prefetch={true}
+              onClick={() => {
+                setMobileOpen(false);
+                setNavTarget({ from: pathname, to: '/appointment-status' });
+              }}
+              className="flex min-h-[48px] items-center justify-center rounded-xl border border-[#E8E8EC] bg-[#F7F7F9] px-5 py-3 text-sm font-bold text-[#151515] hover:border-[#7137D8] hover:text-[#7137D8] transition-all"
+            >
+              Appointment Status
+            </Link>
             <Link
               href="/contact"
               prefetch={true}

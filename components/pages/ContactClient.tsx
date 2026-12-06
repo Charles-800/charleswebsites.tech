@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { motion } from 'motion/react';
-import { Phone, MessageCircle, CheckCircle2, AlertCircle, Send, Mail } from 'lucide-react';
+import { Phone, MessageCircle, CheckCircle2, AlertCircle, Send, Mail, Calendar } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { SITE_CONFIG, buildWhatsAppUrl, buildMailtoUrl } from '@/lib/config/site';
 import { RevealBlock } from '@/components/ui/MotionPrimitives';
@@ -263,6 +264,23 @@ export default function ContactClient({
                       </p>
                     </div>
                   </a>
+
+                  <Link
+                    href="/book-appointment"
+                    className="group flex items-center gap-3.5 rounded-xl border border-[#7137D8]/50 bg-[#7137D8]/15 p-4 text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#7137D8]"
+                  >
+                    <div className="card-icon-float flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/15 text-white">
+                      <Calendar className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-white/80">
+                        {locale === 'sw' ? 'Ushauri wa Bure' : 'Free Consultation'}
+                      </p>
+                      <p className="text-sm font-bold text-white">
+                        {locale === 'sw' ? 'Weka Miadi Mtandaoni →' : 'Book Appointment Online →'}
+                      </p>
+                    </div>
+                  </Link>
                 </div>
               </div>
             </RevealBlock>

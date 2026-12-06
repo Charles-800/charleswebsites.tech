@@ -1,0 +1,27 @@
+[
+  {
+    "id": "app_1796579128387",
+    "referenceNumber": "CW-K4GC-TRGJ",
+    "clientId": "client_mxc4trgh_ylg5",
+    "client": {
+      "id": "client_mxc4trgh_ylg5",
+      "fullName": "Charles wafla ramoya",
+      "email": "ramoyacharles1@gmail.com",
+      "phone": "+254112298275",
+      "company": "",
+      "createdAt": "2026-12-06T17:45:28.385Z"
+    },
+    "serviceId": "website-dev",
+    "appointmentDate": "2026-12-09",
+    "startTime": "09:00",
+    "endTime": "09:30",
+    "timezone": "Africa/Nairobi",
+    "meetingType": "online",
+    "meetingLink": "https://meet.google.com/new",
+    "status": "pending",
+    "budgetRange": "KES 39,890 – KES 52,660",
+    "projectDescription": "can i get a  free website",
+    "createdAt": "2026-12-06T17:45:28.387Z",
+    "updatedAt": "2026-12-06T17:45:28.387Z"
+  }
+]

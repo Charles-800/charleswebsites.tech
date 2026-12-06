@@ -133,6 +133,21 @@ export default function ServicesPricingClient({ mode }: ServicesPricingClientPro
             <p className="text-base leading-relaxed text-[#686868] sm:text-lg">
               {mode === 'pricing' ? t.pricing.subheading : t.servicesPage.subheading}
             </p>
+            <div className="pt-2 flex flex-wrap items-center gap-3">
+              <Link
+                href="/book-appointment"
+                className="btn-primary-cta inline-flex items-center gap-2 rounded-xl px-5 py-3 text-xs font-extrabold tracking-wider whitespace-nowrap"
+              >
+                <span>{locale === 'sw' ? 'WEKA USHAURI WA BURE' : 'BOOK A FREE CONSULTATION'}</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/appointment-status"
+                className="btn-secondary-outline inline-flex items-center gap-2 rounded-xl px-5 py-3 text-xs font-bold whitespace-nowrap"
+              >
+                <span>{locale === 'sw' ? 'Angalia Hali ya Miadi' : 'Check Appointment Status'}</span>
+              </Link>
+            </div>
           </div>
         </div>
       </section>
