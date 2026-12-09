@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { Menu, X, Phone, MessageCircle, Globe, ShieldCheck, CalendarCheck } from 'lucide-react';
+import { Menu, X, Phone, MessageCircle, Globe, ShieldCheck, CalendarCheck, FolderKanban } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { SITE_CONFIG, buildWhatsAppUrl } from '@/lib/config/site';
@@ -164,20 +164,38 @@ export default function Navbar() {
           </div>
 
           <Link
+            href="/client-portal"
+            prefetch={true}
+            onClick={() => {
+              setMobileOpen(false);
+              setNavTarget({ from: pathname, to: '/client-portal' });
+            }}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 xl:px-3 py-2 text-[11px] xl:text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
+              pathname.startsWith('/client-portal')
+                ? 'border-[#7137D8] bg-[#7137D8] text-white shadow-sm'
+                : 'border-[#7137D8]/30 bg-white text-[#7137D8] hover:border-[#7137D8] hover:bg-[#7137D8]/10'
+            }`}
+          >
+            <FolderKanban className="h-3.5 w-3.5 shrink-0" />
+            <span>{locale === 'sw' ? 'Tovuti ya Mteja' : 'Client Portal'}</span>
+          </Link>
+
+          <Link
             href="/admin"
             prefetch={true}
             onClick={() => {
               setMobileOpen(false);
               setNavTarget({ from: pathname, to: '/admin' });
             }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-[11px] xl:text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 xl:px-3 py-2 text-[11px] xl:text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
               pathname.startsWith('/admin')
                 ? 'border-[#7137D8] bg-[#7137D8] text-white shadow-sm'
                 : 'border-[#151515]/20 bg-[#151515] text-white hover:border-[#7137D8] hover:bg-[#7137D8]'
             }`}
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-            <span>{t.nav.adminPortal}</span>
+            <span className="hidden 2xl:inline">{t.nav.adminPortal}</span>
+            <span className="2xl:hidden">Admin</span>
           </Link>
 
           <Link
@@ -209,6 +227,19 @@ export default function Navbar() {
         {/* Mobile Controls (Always visible below lg) */}
         <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 shrink-0">
           <Link
+            href="/client-portal"
+            prefetch={true}
+            onClick={() => {
+              setMobileOpen(false);
+              setNavTarget({ from: pathname, to: '/client-portal' });
+            }}
+            className="inline-flex h-10 items-center gap-1 rounded-lg border border-[#7137D8]/30 bg-white px-2.5 text-[11px] font-bold text-[#7137D8] hover:bg-[#7137D8] hover:text-white active:scale-95 transition-all whitespace-nowrap"
+            aria-label={locale === 'sw' ? 'Tovuti ya Mteja' : 'Client Portal'}
+          >
+            <FolderKanban className="h-3.5 w-3.5 shrink-0" />
+            <span>{locale === 'sw' ? 'Mteja' : 'Clients'}</span>
+          </Link>
+          <Link
             href="/admin"
             prefetch={true}
             onClick={() => {
@@ -219,7 +250,7 @@ export default function Navbar() {
             aria-label={t.nav.adminPortal}
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#C4A5FF]" />
-            <span>Portal</span>
+            <span>Admin</span>
           </Link>
           <button
             type="button"
@@ -335,13 +366,25 @@ export default function Navbar() {
 
           <div className="mt-5 grid grid-cols-1 gap-3 border-t border-[#E8E8EC] pt-5 sm:grid-cols-2">
             <Link
+              href="/client-portal"
+              prefetch={true}
+              onClick={() => {
+                setMobileOpen(false);
+                setNavTarget({ from: pathname, to: '/client-portal' });
+              }}
+              className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#7137D8] bg-[#7137D8] px-5 py-3 text-sm font-extrabold text-white hover:bg-[#5E28C2] transition-all"
+            >
+              <FolderKanban className="h-4 w-4" />
+              <span>{locale === 'sw' ? 'Tovuti ya Mteja' : 'Client Portal'}</span>
+            </Link>
+            <Link
               href="/admin"
               prefetch={true}
               onClick={() => {
                 setMobileOpen(false);
                 setNavTarget({ from: pathname, to: '/admin' });
               }}
-              className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-3 text-sm font-extrabold text-white hover:bg-[#7137D8] transition-all sm:col-span-2"
+              className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-3 text-sm font-extrabold text-white hover:bg-[#7137D8] transition-all"
             >
               <ShieldCheck className="h-4 w-4 text-[#C4A5FF]" />
               <span>{t.nav.adminPortal}</span>

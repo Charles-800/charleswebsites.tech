@@ -28,6 +28,7 @@ import { CertificationItem } from '@/lib/data/certifications';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { buildWhatsAppUrl } from '@/lib/config/site';
 import HeroVisual from '@/components/home/HeroVisual';
+import SalesChatbotWidget, { OpenSalesChatDetail } from '@/components/home/SalesChatbotWidget';
 import PortfolioSection from '@/components/sections/PortfolioSection';
 import PricingSection from '@/components/sections/PricingSection';
 import SkillsSection from '@/components/sections/SkillsSection';
@@ -133,6 +134,45 @@ export default function HomeClient({
   ];
 
   const heroWhatsappUrl = buildWhatsAppUrl(t.finalCta.whatsappPrefill);
+
+  const openSalesChat = (prompt?: string, autoSend = false) => {
+    window.dispatchEvent(
+      new CustomEvent<OpenSalesChatDetail>('cw:open-sales-chat', {
+        detail: { prompt, autoSend },
+      })
+    );
+  };
+
+  const quickAssistantTopics =
+    locale === 'sw'
+      ? [
+          {
+            label: 'Linganisha Starter na Business',
+            prompt: 'Linganisha vifurushi vya Starter na Business',
+          },
+          {
+            label: 'Gharama ya M-Pesa & Duka?',
+            prompt: 'Gharama ya duka la mtandaoni na M-Pesa?',
+          },
+          {
+            label: 'Jinsi ya kuweka miadi',
+            prompt: 'Ninawekaje miadi ya ushauri?',
+          },
+        ]
+      : [
+          {
+            label: 'Compare Starter vs Business',
+            prompt: 'Compare Starter and Business packages',
+          },
+          {
+            label: 'M-Pesa e-commerce cost?',
+            prompt: 'E-commerce and M-Pesa website pricing',
+          },
+          {
+            label: 'How do I book a call?',
+            prompt: 'How do I book a consultation?',
+          },
+        ];
 
   return (
     <div>
@@ -377,6 +417,60 @@ export default function HomeClient({
 
       {/* SECTION 6: PRICING */}
       <PricingSection />
+
+      {/* SECTION 6B: INTERACTIVE AI SALES ASSISTANT BANNER */}
+      <section className="border-b border-[#E8E8EC] bg-white py-12 sm:py-14">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+          <RevealBlock className="flex flex-col justify-between gap-6 rounded-2xl border border-[#E8E8EC] bg-[#111111] p-6 text-white shadow-xl sm:p-8 lg:flex-row lg:items-center">
+            <div className="max-w-2xl space-y-2.5">
+              <p className="inline-flex items-center gap-2 text-xs font-extrabold tracking-widest text-[#C4A5FF]">
+                <Bot className="h-4 w-4 text-[#C4A5FF]" />
+                <span>
+                  {locale === 'sw'
+                    ? 'MSAIDIZI WA MAUZO WA AI — MAJIBU PAPO HAPO'
+                    : 'INTERACTIVE AGENCY SALES ASSISTANT'}
+                </span>
+              </p>
+              <h2 className="font-[family-name:var(--font-jakarta)] text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+                {locale === 'sw'
+                  ? 'Huna uhakika ni kifurushi kipi kinakufaa? Uliza msaidizi wetu wa AI.'
+                  : 'Unsure which package or service fits your business? Ask our Sales AI.'}
+              </h2>
+              <p className="text-sm leading-relaxed text-[#A1A1AA] sm:text-base">
+                {locale === 'sw'
+                  ? 'Pata ufafanuzi wa haraka kuhusu bei za KES, muda wa utekelezaji, malipo ya M-Pesa, au kuweka miadi ya ushauri mtandaoni.'
+                  : 'Get instant answers on KES package inclusions, timelines, M-Pesa & AI integrations, or how to book a consultation.'}
+              </p>
+            </div>
+
+            <div className="flex flex-col items-start gap-3 lg:items-end shrink-0">
+              <div className="flex flex-wrap gap-2">
+                {quickAssistantTopics.map((topic) => (
+                  <button
+                    key={topic.label}
+                    type="button"
+                    onClick={() => openSalesChat(topic.prompt, true)}
+                    className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-200 transition-all hover:border-[#7137D8] hover:bg-[#7137D8]/20 hover:text-white whitespace-nowrap shrink-0"
+                  >
+                    {topic.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => openSalesChat()}
+                className="btn-primary-cta inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-xs font-extrabold tracking-wider whitespace-nowrap shrink-0"
+              >
+                <Sparkles className="h-4 w-4" />
+                <span>
+                  {locale === 'sw' ? 'Fungua Msaidizi wa AI' : 'Chat with Sales AI'}
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </RevealBlock>
+        </div>
+      </section>
 
       {/* SECTION 7: OUR WORKING PROCESS */}
       <section className="bg-white py-20 sm:py-24">
@@ -660,6 +754,7 @@ export default function HomeClient({
           </div>
         </RevealBlock>
       </section>
+      <SalesChatbotWidget />
     </div>
   );
 }

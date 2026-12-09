@@ -10,9 +10,11 @@
     "clean": "next clean"
   },
   "dependencies": {
+    "@google/genai": "^3.8.0",
     "@types/bcryptjs": "^2.4.6",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
+    "firebase": "^13.4.0",
     "lucide-react": "^0.553.0",
     "motion": "^12.23.24",
     "mysql2": "^3.26.1",

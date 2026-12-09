@@ -9,14 +9,19 @@ import {
   Unlock,
   Plus,
   Clock,
-  Link2,
   Unlink,
+  RefreshCw,
+  Video,
+  ExternalLink,
+  CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import type {
   BlockedDateItem,
   BlockedSlotItem,
   CalendarStatusInfo,
   DashboardAppointment,
+  GoogleCalendarEventItem,
 } from '../types';
 
 interface CalendarSchedulePanelProps {
@@ -24,6 +29,15 @@ interface CalendarSchedulePanelProps {
   blockedDates: BlockedDateItem[];
   blockedSlots: BlockedSlotItem[];
   calendarStatus: CalendarStatusInfo;
+  googleAccessToken: string | null;
+  googleEmail: string | null;
+  googleEvents: GoogleCalendarEventItem[];
+  googleAuthBusy: boolean;
+  googleAuthError?: { message: string; canTryRedirect: boolean } | null;
+  onGoogleSignIn: () => Promise<void>;
+  onGoogleRedirectSignIn: () => Promise<void>;
+  onGoogleSignOut: () => Promise<void>;
+  onRefreshGoogleEvents: () => Promise<void>;
   todayNairobi: string;
   onSelectAppointment: (app: DashboardAppointment) => void;
   onRefreshData: () => Promise<void>;
@@ -49,6 +63,15 @@ export default function CalendarSchedulePanel({
   blockedDates,
   blockedSlots,
   calendarStatus,
+  googleAccessToken,
+  googleEmail,
+  googleEvents,
+  googleAuthBusy,
+  googleAuthError,
+  onGoogleSignIn,
+  onGoogleRedirectSignIn,
+  onGoogleSignOut,
+  onRefreshGoogleEvents,
   todayNairobi,
   onSelectAppointment,
   onRefreshData,
@@ -63,6 +86,12 @@ export default function CalendarSchedulePanel({
   const [slotEndInput, setSlotEndInput] = useState<string>('13:00');
   const [slotReasonInput, setSlotReasonInput] = useState<string>('');
   const [busy, setBusy] = useState(false);
+
+  // Explicit user confirmation dialog state before any Google Calendar write/delete
+  const [calendarConfirm, setCalendarConfirm] = useState<{
+    mode: 'sync' | 'unsync';
+    appointment: DashboardAppointment;
+  } | null>(null);
 
   const focusMonth = focusDate.slice(0, 7);
   const blockedDateSet = useMemo(
@@ -96,6 +125,14 @@ export default function CalendarSchedulePanel({
         .filter((a) => a.appointmentDate === focusDate)
         .sort((a, b) => a.startTime.localeCompare(b.startTime)),
     [appointments, focusDate]
+  );
+
+  const syncEligibleAppointments = useMemo(
+    () =>
+      appointments.filter(
+        (a) => a.status === 'APPROVED' || a.status === 'RESCHEDULED'
+      ),
+    [appointments]
   );
 
   const handleBlockDate = async (e: React.FormEvent) => {
@@ -168,28 +205,35 @@ export default function CalendarSchedulePanel({
     }
   };
 
-  const handleConnectCalendar = async () => {
+  const handleConfirmedGoogleCalendarSync = async () => {
+    if (!calendarConfirm || !googleAccessToken) return;
     setBusy(true);
     try {
-      const res = await fetch('/api/admin/calendar?connect=1');
+      const action =
+        calendarConfirm.mode === 'sync' ? 'sync_appointment' : 'unsync_appointment';
+      const res = await fetch('/api/admin/calendar', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${googleAccessToken}`,
+        },
+        body: JSON.stringify({
+          action,
+          appointmentId: calendarConfirm.appointment.id,
+        }),
+      });
       const data = await res.json();
-      if (!res.ok || !data.authUrl) {
-        onToast('error', data.error || 'Google Calendar OAuth is not configured.');
-        return;
-      }
-      window.location.href = data.authUrl;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDisconnectCalendar = async () => {
-    setBusy(true);
-    try {
-      const res = await fetch('/api/admin/calendar', { method: 'DELETE' });
-      if (res.ok) {
-        onToast('success', 'Disconnected Google Calendar.');
-        await onRefreshData();
+      if (!res.ok || !data.ok) {
+        onToast('error', data.error || 'Google Calendar sync failed.');
+      } else {
+        onToast(
+          'success',
+          calendarConfirm.mode === 'sync'
+            ? `Synced ${calendarConfirm.appointment.referenceNumber} to Google Calendar.`
+            : `Removed ${calendarConfirm.appointment.referenceNumber} from Google Calendar.`
+        );
+        setCalendarConfirm(null);
+        await Promise.all([onRefreshData(), onRefreshGoogleEvents()]);
       }
     } finally {
       setBusy(false);
@@ -198,9 +242,9 @@ export default function CalendarSchedulePanel({
 
   return (
     <div className="space-y-6">
-      {/* Header + View Switcher + Google Calendar Sync Card */}
+      {/* Header + View Switcher + Google Sign-In Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 rounded-2xl border border-white/10 bg-white/[0.03] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="lg:col-span-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -262,39 +306,83 @@ export default function CalendarSchedulePanel({
           </div>
         </div>
 
-        <div className="lg:col-span-5 rounded-2xl border border-white/10 bg-white/[0.03] p-5 flex items-center justify-between gap-4">
-          <div>
+        <div className="lg:col-span-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-              Google Calendar & Meet
+              Google Calendar &amp; Meet
             </p>
-            <p className="text-sm font-bold text-white mt-0.5">
-              {calendarStatus.connected
-                ? `Connected (${calendarStatus.calendarEmail || 'Primary Calendar'})`
-                : calendarStatus.oauthConfigured
-                ? 'Ready to Connect'
-                : 'OAuth Env Not Set (Optional)'}
+            <p className="text-sm font-bold text-white mt-0.5 truncate">
+              {googleAccessToken
+                ? `Connected (${googleEmail || calendarStatus.calendarEmail || 'Google Account'})`
+                : 'Sign in with Google to sync calendar events'}
             </p>
           </div>
-          {calendarStatus.connected ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleDisconnectCalendar}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/25 cursor-pointer"
-            >
-              <Unlink className="h-3.5 w-3.5" />
-              <span>Disconnect</span>
-            </button>
+
+          {googleAccessToken ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busy || googleAuthBusy}
+                onClick={() => void onRefreshGoogleEvents()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-white hover:bg-white/15 cursor-pointer"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${googleAuthBusy ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+              <button
+                type="button"
+                disabled={busy || googleAuthBusy}
+                onClick={() => void onGoogleSignOut()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/25 cursor-pointer"
+              >
+                <Unlink className="h-3.5 w-3.5" />
+                <span>Sign Out Google</span>
+              </button>
+            </div>
           ) : (
             <button
               type="button"
-              disabled={busy}
-              onClick={handleConnectCalendar}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#7137D8] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#5E28C2] cursor-pointer"
+              disabled={busy || googleAuthBusy}
+              onClick={() => void onGoogleSignIn()}
+              className="inline-flex items-center gap-2.5 rounded-full border border-[#747775] bg-white px-4 py-2 text-xs font-semibold text-[#1f1f1f] shadow-sm transition-all hover:bg-[#f8f9fa] active:scale-[0.98] disabled:opacity-60 cursor-pointer"
             >
-              <Link2 className="h-3.5 w-3.5" />
-              <span>Connect Google</span>
+              <span className="h-4 w-4 shrink-0" aria-hidden="true">
+                <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+                  <path
+                    fill="#EA4335"
+                    d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                  />
+                  <path
+                    fill="#4285F4"
+                    d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                  />
+                </svg>
+              </span>
+              <span>{googleAuthBusy ? 'Signing in...' : 'Sign in with Google'}</span>
             </button>
+          )}
+          {!googleAccessToken && googleAuthError && (
+            <div className="w-full rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3">
+              <p className="leading-relaxed flex-1 min-w-[200px]">{googleAuthError.message}</p>
+              {googleAuthError.canTryRedirect && (
+                <button
+                  type="button"
+                  disabled={busy || googleAuthBusy}
+                  onClick={() => void onGoogleRedirectSignIn()}
+                  className="shrink-0 rounded-lg bg-amber-500/20 border border-amber-400/40 px-3 py-1.5 text-[11px] font-bold text-amber-100 hover:bg-amber-500/30 cursor-pointer"
+                >
+                  Use Redirect Sign-In
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -450,6 +538,119 @@ export default function CalendarSchedulePanel({
         )}
       </div>
 
+      {/* Google Calendar Live Schedule & Appointment Sync */}
+      {googleAccessToken && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-3">
+            <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+              <CalendarIcon className="h-4 w-4 text-emerald-400" />
+              <span>Upcoming Events in Your Google Calendar</span>
+            </h3>
+            {googleEvents.length === 0 ? (
+              <p className="text-xs text-zinc-400 py-4">
+                No upcoming events returned from your primary Google Calendar.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                {googleEvents.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="rounded-xl border border-white/10 bg-black/40 p-3 text-xs flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">{ev.summary}</p>
+                      <p className="font-mono text-[11px] text-zinc-400 mt-0.5 truncate">
+                        {ev.start.replace('T', ' ').slice(0, 16)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {ev.hangoutLink && (
+                        <a
+                          href={ev.hangoutLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#7137D8]/20 px-2.5 py-1 text-[11px] font-bold text-[#C4A5FF] hover:bg-[#7137D8]/35"
+                        >
+                          <Video className="h-3 w-3" />
+                          <span>Meet</span>
+                        </a>
+                      )}
+                      {ev.htmlLink && (
+                        <a
+                          href={ev.htmlLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-zinc-300 hover:text-white"
+                          aria-label="Open in Google Calendar"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-3">
+            <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-[#C4A5FF]" />
+              <span>Sync Approved Consultations to Google Calendar</span>
+            </h3>
+            {syncEligibleAppointments.length === 0 ? (
+              <p className="text-xs text-zinc-400 py-4">
+                Approve a consultation request first to push it to your Google Calendar.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                {syncEligibleAppointments.map((app) => (
+                  <div
+                    key={app.id}
+                    className="rounded-xl border border-white/10 bg-black/40 p-3 text-xs flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">
+                        <span className="font-mono text-[#C4A5FF] mr-1.5">
+                          {app.referenceNumber}
+                        </span>
+                        {app.client?.fullName}
+                      </p>
+                      <p className="font-mono text-[11px] text-zinc-400">
+                        {app.appointmentDate} · {app.startTime}–{app.endTime} EAT
+                      </p>
+                    </div>
+                    {app.googleEventId ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCalendarConfirm({ mode: 'unsync', appointment: app })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/25 cursor-pointer"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>Remove Event</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCalendarConfirm({ mode: 'sync', appointment: app })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#7137D8] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#5E28C2] cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>Add to Google Calendar</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Block Dates & Block Specific Time Slots Controls */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4">
@@ -582,6 +783,77 @@ export default function CalendarSchedulePanel({
           </div>
         </div>
       </div>
+
+      {/* Mandatory Explicit Confirmation Dialog for Google Calendar Write / Delete */}
+      {calendarConfirm && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121218] p-6 text-white space-y-4 shadow-2xl">
+            <h3 className="text-lg font-extrabold">
+              {calendarConfirm.mode === 'sync'
+                ? 'Confirm Google Calendar Event Creation'
+                : 'Confirm Google Calendar Event Removal'}
+            </h3>
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              {calendarConfirm.mode === 'sync' ? (
+                <>
+                  Add{' '}
+                  <strong className="text-white">
+                    {calendarConfirm.appointment.serviceName ||
+                      calendarConfirm.appointment.serviceId}
+                  </strong>{' '}
+                  with{' '}
+                  <strong className="text-white">
+                    {calendarConfirm.appointment.client?.fullName}
+                  </strong>{' '}
+                  on{' '}
+                  <span className="font-mono text-[#C4A5FF]">
+                    {calendarConfirm.appointment.appointmentDate}{' '}
+                    {calendarConfirm.appointment.startTime}–{calendarConfirm.appointment.endTime}{' '}
+                    EAT
+                  </span>{' '}
+                  to your connected Google Calendar (and generate a Google Meet link for online
+                  meetings)?
+                </>
+              ) : (
+                <>
+                  Permanently remove the Google Calendar event for{' '}
+                  <span className="font-mono text-[#C4A5FF]">
+                    {calendarConfirm.appointment.referenceNumber}
+                  </span>{' '}
+                  ({calendarConfirm.appointment.client?.fullName}) from your primary Google
+                  Calendar?
+                </>
+              )}
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setCalendarConfirm(null)}
+                className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-zinc-300 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleConfirmedGoogleCalendarSync()}
+                className={`rounded-xl px-4 py-2 text-xs font-extrabold text-white cursor-pointer ${
+                  calendarConfirm.mode === 'sync'
+                    ? 'bg-[#7137D8] hover:bg-[#5E28C2]'
+                    : 'bg-[#E5092F] hover:bg-[#c80728]'
+                }`}
+              >
+                {busy
+                  ? 'Processing...'
+                  : calendarConfirm.mode === 'sync'
+                  ? 'Confirm & Create Event'
+                  : 'Confirm & Delete Event'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
   createAppointmentCalendarEvent,
   deleteAppointmentCalendarEvent,
   getCalendarBusySlots,
+  isRealGoogleMeetLink,
   updateAppointmentCalendarEvent,
 } from './googleCalendar';
 import { logAdminActivity } from './adminAuth';
@@ -1432,6 +1433,28 @@ function getStatusCheckLink(referenceNumber: string): string {
   return `${base}/appointment-status?ref=${encodeURIComponent(referenceNumber)}`;
 }
 
+function normalizeMeetingLink(url?: string | null): string | undefined {
+  if (!isRealGoogleMeetLink(url)) return undefined;
+  return url!.trim();
+}
+
+function renderMeetButtonHtml(meetLink?: string): string {
+  const safeUrl = normalizeMeetingLink(meetLink);
+  if (!safeUrl) return '';
+  const escaped = escapeEmailHtml(safeUrl);
+  return `
+    <div style="margin:18px 0;padding:16px;border-radius:12px;background-color:#F5F3FF;border:1px solid #DDD6FE;">
+      <p style="margin:0 0 10px 0;font-size:13px;font-weight:700;color:#4C1D95;">Google Meet Video Consultation Ready</p>
+      <p style="margin:0 0 12px 0;">
+        <a href="${escaped}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;border-radius:10px;background-color:#7137D8;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;">
+          Join Google Meet Consultation
+        </a>
+      </p>
+      <p style="margin:0;font-size:12px;color:#5B21B6;word-break:break-all;">Direct link: <a href="${escaped}" style="color:#7137D8;">${escaped}</a></p>
+    </div>
+  `;
+}
+
 // ======================= BOOKING CREATION & ACTIONS =======================
 
 export class BookingConflictError extends Error {
@@ -1455,6 +1478,7 @@ export async function createAppointment(data: {
   additionalNotes?: string;
   initialStatus?: AppointmentStatus;
   createdByAdminId?: string;
+  googleAccessToken?: string;
 }): Promise<AppointmentRecord> {
   return withBookingLock(async () => {
     const settings = await getAppointmentSettings();
@@ -1493,24 +1517,27 @@ export async function createAppointment(data: {
     const status = data.initialStatus || 'PENDING';
     const meetingLocation =
       data.meetingType === 'physical' ? settings.physicalLocation : undefined;
-    let meetingLink = data.meetingType === 'online' ? 'https://meet.google.com/new' : undefined;
+    let meetingLink: string | undefined;
     let googleEventId: string | undefined;
 
-    // If an admin directly creates an APPROVED appointment, attempt Google Calendar event immediately
-    if (status === 'APPROVED') {
-      const calRes = await createAppointmentCalendarEvent({
-        referenceNumber,
-        serviceName: service.name,
-        clientName: client.fullName,
-        clientEmail: client.email,
-        clientPhone: client.phone,
-        appointmentDate: data.appointmentDate,
-        startTime: matchingSlot.startTime,
-        endTime: matchingSlot.endTime,
-        meetingType: data.meetingType,
-        meetingLocation,
-        projectDescription: data.projectDescription,
-      });
+    // If an admin directly creates an APPROVED appointment with a Google Bearer token, create Calendar event
+    if (status === 'APPROVED' && data.googleAccessToken) {
+      const calRes = await createAppointmentCalendarEvent(
+        {
+          referenceNumber,
+          serviceName: service.name,
+          clientName: client.fullName,
+          clientEmail: client.email,
+          clientPhone: client.phone,
+          appointmentDate: data.appointmentDate,
+          startTime: matchingSlot.startTime,
+          endTime: matchingSlot.endTime,
+          meetingType: data.meetingType,
+          meetingLocation,
+          projectDescription: data.projectDescription,
+        },
+        data.googleAccessToken
+      );
       if (calRes.googleEventId) googleEventId = calRes.googleEventId;
       if (calRes.meetLink) meetingLink = calRes.meetLink;
     }
@@ -1587,20 +1614,24 @@ export async function createAppointment(data: {
     // Fire emails safely (never block booking creation if email fails)
     const adminEmail = settings.adminNotificationEmail || getAdminNotificationEmail();
     const statusUrl = getStatusCheckLink(record.referenceNumber);
+    const realMeetLink = normalizeMeetingLink(record.meetingLink);
 
     await deliverAndLogEmail({
       appointmentId: record.id,
       notificationType: 'BOOKING_ADMIN_ALERT',
       to: adminEmail,
       replyTo: client.email,
-      subject: `[New Consultation ${record.referenceNumber}] ${service.name} — ${client.fullName}`,
+      subject: `[${record.status === 'APPROVED' ? 'Confirmed' : 'New'} Consultation ${record.referenceNumber}] ${service.name} — ${client.fullName}`,
       html: renderEmailLayout({
-        title: 'New Consultation Appointment Request',
-        preheader: `${client.fullName} requested ${service.name} on ${record.appointmentDate}`,
+        title:
+          record.status === 'APPROVED'
+            ? 'New Approved Consultation Scheduled'
+            : 'New Consultation Appointment Request',
+        preheader: `${client.fullName} — ${service.name} on ${record.appointmentDate}`,
         badge: record.status,
-        badgeColor: '#7137D8',
+        badgeColor: record.status === 'APPROVED' ? '#059669' : '#7137D8',
         bodyHtml: `
-          <p style="margin:0 0 12px 0;font-size:14px;">A new consultation request has been submitted on Charles Websites.</p>
+          <p style="margin:0 0 12px 0;font-size:14px;">A consultation has been ${record.status === 'APPROVED' ? 'created and approved' : 'submitted'} on Charles Websites.</p>
           ${renderDetailsTable([
             ['Reference Number', record.referenceNumber],
             ['Client Name', client.fullName],
@@ -1610,35 +1641,53 @@ export async function createAppointment(data: {
             ['Service', service.name],
             ['Date & Time', `${record.appointmentDate} (${record.startTime} – ${record.endTime} EAT)`],
             ['Meeting Type', record.meetingType === 'online' ? 'Online (Google Meet)' : 'Physical Meeting'],
+            ...(record.meetingType === 'online' && realMeetLink
+              ? ([['Google Meet Link', realMeetLink]] as Array<[string, string]>)
+              : record.meetingType === 'physical'
+              ? ([['Location', record.meetingLocation || settings.physicalLocation]] as Array<[string, string]>)
+              : []),
             ['Budget Range', record.budgetRange || 'Not specified'],
           ])}
+          ${record.meetingType === 'online' ? renderMeetButtonHtml(realMeetLink) : ''}
           <p style="margin:12px 0 4px 0;font-size:13px;font-weight:700;">Project Description:</p>
           <p style="margin:0 0 12px 0;padding:12px;border-radius:8px;background:#F7F7F9;font-size:13px;">${escapeEmailHtml(record.projectDescription || 'No description provided.')}</p>
-          <p style="margin:0;font-size:12px;color:#686868;">Approve or reject this request directly inside your Admin Dashboard.</p>
         `,
       }),
     }).catch(() => {});
 
+    const isApprovedAtCreate = record.status === 'APPROVED';
     await deliverAndLogEmail({
       appointmentId: record.id,
-      notificationType: 'BOOKING_RECEIVED_CLIENT',
+      notificationType: isApprovedAtCreate ? 'APPOINTMENT_APPROVED_CLIENT' : 'BOOKING_RECEIVED_CLIENT',
       to: client.email,
-      subject: `Consultation Request Received — Charles Websites (${record.referenceNumber})`,
+      subject: isApprovedAtCreate
+        ? `Appointment Confirmed — Charles Websites (${record.referenceNumber})`
+        : `Consultation Request Received — Charles Websites (${record.referenceNumber})`,
       html: renderEmailLayout({
-        title: 'Consultation Request Received',
-        preheader: `Reference ${record.referenceNumber} is pending administrator review`,
+        title: isApprovedAtCreate ? 'Your Consultation Is Confirmed' : 'Consultation Request Received',
+        preheader: isApprovedAtCreate
+          ? `Confirmed for ${record.appointmentDate} at ${record.startTime} EAT`
+          : `Reference ${record.referenceNumber} is pending administrator review`,
         badge: record.status,
-        badgeColor: '#D97706',
+        badgeColor: isApprovedAtCreate ? '#059669' : '#D97706',
         bodyHtml: `
           <p style="margin:0 0 12px 0;font-size:14px;">Dear <strong>${escapeEmailHtml(client.fullName)}</strong>,</p>
-          <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;">Thank you for choosing Charles Websites. Your consultation request has been received. You will receive an email confirmation once your appointment is approved.</p>
+          <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;">${
+            isApprovedAtCreate
+              ? 'Your consultation appointment with <strong>Charles Websites</strong> is confirmed.'
+              : 'Thank you for choosing Charles Websites. Your consultation request has been received. You will receive an email confirmation once your appointment is approved.'
+          }</p>
           ${renderDetailsTable([
             ['Reference Number', record.referenceNumber],
             ['Service', service.name],
             ['Date & Time', `${record.appointmentDate} (${record.startTime} – ${record.endTime} EAT)`],
             ['Meeting Type', record.meetingType === 'online' ? 'Online Consultation (Google Meet)' : `Physical (${record.meetingLocation || settings.physicalLocation})`],
-            ['Current Status', record.status === 'APPROVED' ? 'Approved' : 'Pending Administrator Approval'],
+            ...(isApprovedAtCreate && record.meetingType === 'online'
+              ? ([['Google Meet Link', realMeetLink || 'Will be shared prior to the meeting']] as Array<[string, string]>)
+              : []),
+            ['Current Status', isApprovedAtCreate ? 'Approved' : 'Pending Administrator Approval'],
           ])}
+          ${isApprovedAtCreate && record.meetingType === 'online' ? renderMeetButtonHtml(realMeetLink) : ''}
           <p style="margin:14px 0 0 0;font-size:13px;">Check live appointment status anytime: <a href="${statusUrl}" style="color:#7137D8;font-weight:700;">View Appointment Status</a></p>
         `,
       }),
@@ -1691,7 +1740,12 @@ async function persistSingleAppointmentUpdate(app: AppointmentRecord): Promise<v
 export async function approveAppointment(
   id: string,
   adminId: string,
-  options?: { adminNotes?: string; meetingLink?: string; meetingLocation?: string }
+  options?: {
+    adminNotes?: string;
+    meetingLink?: string;
+    meetingLocation?: string;
+    googleAccessToken?: string;
+  }
 ): Promise<AppointmentRecord> {
   const app = await getAppointmentById(id);
   if (!app) throw new Error('Appointment not found.');
@@ -1701,33 +1755,33 @@ export async function approveAppointment(
   const serviceName = services.find((s) => s.id === app.serviceId)?.name || app.serviceName || app.serviceId;
   const now = new Date().toISOString();
 
-  let meetingLink = options?.meetingLink?.trim() || app.meetingLink;
+  let meetingLink =
+    normalizeMeetingLink(options?.meetingLink) || normalizeMeetingLink(app.meetingLink);
   const meetingLocation =
     app.meetingType === 'physical'
       ? options?.meetingLocation?.trim() || app.meetingLocation || settings.physicalLocation
       : undefined;
 
   let googleEventId = app.googleEventId;
-  if (!googleEventId && app.client) {
-    const calRes = await createAppointmentCalendarEvent({
-      referenceNumber: app.referenceNumber,
-      serviceName,
-      clientName: app.client.fullName,
-      clientEmail: app.client.email,
-      clientPhone: app.client.phone,
-      appointmentDate: app.appointmentDate,
-      startTime: app.startTime,
-      endTime: app.endTime,
-      meetingType: app.meetingType,
-      meetingLocation,
-      projectDescription: app.projectDescription,
-    });
+  if (!googleEventId && app.client && options?.googleAccessToken) {
+    const calRes = await createAppointmentCalendarEvent(
+      {
+        referenceNumber: app.referenceNumber,
+        serviceName,
+        clientName: app.client.fullName,
+        clientEmail: app.client.email,
+        clientPhone: app.client.phone,
+        appointmentDate: app.appointmentDate,
+        startTime: app.startTime,
+        endTime: app.endTime,
+        meetingType: app.meetingType,
+        meetingLocation,
+        projectDescription: app.projectDescription,
+      },
+      options.googleAccessToken
+    );
     if (calRes.googleEventId) googleEventId = calRes.googleEventId;
     if (calRes.meetLink) meetingLink = calRes.meetLink;
-  }
-
-  if (app.meetingType === 'online' && !meetingLink) {
-    meetingLink = 'https://meet.google.com/new';
   }
 
   const updated: AppointmentRecord = {
@@ -1752,6 +1806,24 @@ export async function approveAppointment(
 
   if (updated.client?.email) {
     const statusUrl = getStatusCheckLink(updated.referenceNumber);
+    const adminEmail = settings.adminNotificationEmail || getAdminNotificationEmail();
+    const realMeetLink = normalizeMeetingLink(updated.meetingLink);
+    const emailRows: Array<[string, string]> = [
+      ['Reference Number', updated.referenceNumber],
+      ['Service', serviceName],
+      ['Date', updated.appointmentDate],
+      ['Time', `${updated.startTime} – ${updated.endTime} EAT`],
+      [
+        'Meeting Type',
+        updated.meetingType === 'online'
+          ? 'Online Consultation (Google Meet)'
+          : 'Physical In-Person Meeting',
+      ],
+      updated.meetingType === 'online'
+        ? ['Google Meet Link', realMeetLink || 'Link shared prior to meeting']
+        : ['Meeting Location', updated.meetingLocation || settings.physicalLocation],
+    ];
+
     await deliverAndLogEmail({
       appointmentId: updated.id,
       notificationType: 'APPOINTMENT_APPROVED_CLIENT',
@@ -1765,22 +1837,26 @@ export async function approveAppointment(
         bodyHtml: `
           <p style="margin:0 0 12px 0;font-size:14px;">Dear <strong>${escapeEmailHtml(updated.client.fullName)}</strong>,</p>
           <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;">Good news! Your consultation appointment with <strong>Charles Websites</strong> has been approved.</p>
-          ${renderDetailsTable([
-            ['Reference Number', updated.referenceNumber],
-            ['Service', serviceName],
-            ['Date', updated.appointmentDate],
-            ['Time', `${updated.startTime} – ${updated.endTime} EAT`],
-            ['Meeting Type', updated.meetingType === 'online' ? 'Online Consultation (Google Meet)' : 'Physical In-Person Meeting'],
-            updated.meetingType === 'online'
-              ? ['Google Meet Link', updated.meetingLink || 'Link shared prior to meeting']
-              : ['Meeting Location', updated.meetingLocation || settings.physicalLocation],
-          ])}
-          ${
-            updated.meetingType === 'online' && updated.meetingLink
-              ? `<p style="margin:14px 0;"><a href="${escapeEmailHtml(updated.meetingLink)}" style="display:inline-block;padding:12px 20px;border-radius:10px;background-color:#7137D8;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;">Join Google Meet Consultation</a></p>`
-              : ''
-          }
+          ${renderDetailsTable(emailRows)}
+          ${updated.meetingType === 'online' ? renderMeetButtonHtml(realMeetLink) : ''}
           <p style="margin:12px 0 0 0;font-size:12px;color:#686868;">Check appointment status anytime: <a href="${statusUrl}" style="color:#7137D8;">${statusUrl}</a></p>
+        `,
+      }),
+    }).catch(() => {});
+
+    await sendEmail({
+      to: adminEmail,
+      replyTo: updated.client.email,
+      subject: `[Approved Copy] ${updated.referenceNumber} — ${updated.client.fullName}`,
+      html: renderEmailLayout({
+        title: 'Appointment Approved & Scheduled',
+        preheader: `${updated.client.fullName} confirmed for ${updated.appointmentDate} ${updated.startTime} EAT`,
+        badge: 'APPROVED',
+        badgeColor: '#059669',
+        bodyHtml: `
+          <p style="margin:0 0 12px 0;font-size:14px;">Admin confirmation copy for <strong>${escapeEmailHtml(updated.client.fullName)}</strong> (${escapeEmailHtml(updated.client.email)}).</p>
+          ${renderDetailsTable(emailRows)}
+          ${updated.meetingType === 'online' ? renderMeetButtonHtml(realMeetLink) : ''}
         `,
       }),
     }).catch(() => {});
@@ -1793,13 +1869,14 @@ export async function rejectAppointment(
   id: string,
   adminId: string,
   rejectionReason?: string,
-  adminNotes?: string
+  adminNotes?: string,
+  googleAccessToken?: string
 ): Promise<AppointmentRecord> {
   const app = await getAppointmentById(id);
   if (!app) throw new Error('Appointment not found.');
 
-  if (app.googleEventId) {
-    await deleteAppointmentCalendarEvent(app.googleEventId).catch(() => {});
+  if (app.googleEventId && googleAccessToken) {
+    await deleteAppointmentCalendarEvent(app.googleEventId, googleAccessToken).catch(() => {});
   }
 
   const services = await getAllServices(true);
@@ -1868,7 +1945,8 @@ export async function rescheduleAppointment(
   adminId: string,
   newDate: string,
   newStartTime: string,
-  adminNotes?: string
+  adminNotes?: string,
+  googleAccessToken?: string
 ): Promise<AppointmentRecord> {
   return withBookingLock(async () => {
     const app = await getAppointmentById(id);
@@ -1888,16 +1966,23 @@ export async function rescheduleAppointment(
     }
 
     const serviceName = service?.name || app.serviceName || app.serviceId;
-    if (app.googleEventId && app.client) {
-      await updateAppointmentCalendarEvent({
-        googleEventId: app.googleEventId,
-        appointmentDate: newDate,
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-        serviceName,
-        clientName: app.client.fullName,
-        referenceNumber: app.referenceNumber,
-      }).catch(() => {});
+    let meetingLink = normalizeMeetingLink(app.meetingLink);
+    if (app.googleEventId && app.client && googleAccessToken) {
+      const calPatch = await updateAppointmentCalendarEvent(
+        {
+          googleEventId: app.googleEventId,
+          appointmentDate: newDate,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+          serviceName,
+          clientName: app.client.fullName,
+          referenceNumber: app.referenceNumber,
+          meetingType: app.meetingType,
+          needsMeetLink: app.meetingType === 'online' && !meetingLink,
+        },
+        googleAccessToken
+      ).catch(() => ({ ok: false, meetLink: undefined }));
+      if (calPatch.meetLink) meetingLink = calPatch.meetLink;
     }
 
     const now = new Date().toISOString();
@@ -1906,6 +1991,7 @@ export async function rescheduleAppointment(
       appointmentDate: newDate,
       startTime: slot.startTime,
       endTime: slot.endTime || formatMinutes(parseMinutes(newStartTime) + duration),
+      meetingLink,
       status: 'RESCHEDULED',
       adminNotes: adminNotes !== undefined ? adminNotes : app.adminNotes,
       updatedAt: now,
@@ -1938,7 +2024,11 @@ export async function rescheduleAppointment(
               ['New Date', updated.appointmentDate],
               ['New Time', `${updated.startTime} – ${updated.endTime} EAT`],
               ['Meeting Type', updated.meetingType === 'online' ? 'Online (Google Meet)' : `Physical (${updated.meetingLocation || ''})`],
+              ...(updated.meetingType === 'online' && meetingLink
+                ? ([['Google Meet Link', meetingLink]] as Array<[string, string]>)
+                : []),
             ])}
+            ${updated.meetingType === 'online' ? renderMeetButtonHtml(meetingLink) : ''}
           `,
         }),
       }).catch(() => {});
@@ -1969,13 +2059,14 @@ export async function completeAppointment(
 export async function cancelAppointment(
   id: string,
   adminId: string,
-  reason?: string
+  reason?: string,
+  googleAccessToken?: string
 ): Promise<AppointmentRecord> {
   const app = await getAppointmentById(id);
   if (!app) throw new Error('Appointment not found.');
 
-  if (app.googleEventId) {
-    await deleteAppointmentCalendarEvent(app.googleEventId).catch(() => {});
+  if (app.googleEventId && googleAccessToken) {
+    await deleteAppointmentCalendarEvent(app.googleEventId, googleAccessToken).catch(() => {});
   }
 
   const services = await getAllServices(true);
@@ -2030,12 +2121,192 @@ export async function updateAppointmentNotes(
   return updated;
 }
 
-export async function deleteAppointmentRecord(id: string, adminId: string): Promise<boolean> {
+export async function syncAppointmentToGoogleCalendar(
+  id: string,
+  adminId: string,
+  googleAccessToken: string
+): Promise<AppointmentRecord> {
+  const app = await getAppointmentById(id);
+  if (!app || !app.client) throw new Error('Appointment not found.');
+
+  const settings = await getAppointmentSettings();
+  const services = await getAllServices(true);
+  const serviceName =
+    services.find((s) => s.id === app.serviceId)?.name || app.serviceName || app.serviceId;
+  const meetingLocation =
+    app.meetingType === 'physical'
+      ? app.meetingLocation || settings.physicalLocation
+      : undefined;
+
+  const existingMeetLink = normalizeMeetingLink(app.meetingLink);
+
+  const notifyMeetReady = async (updated: AppointmentRecord, newMeetLink?: string) => {
+    if (!newMeetLink || newMeetLink === existingMeetLink || !updated.client?.email) return;
+    const statusUrl = getStatusCheckLink(updated.referenceNumber);
+    const adminEmail = settings.adminNotificationEmail || getAdminNotificationEmail();
+    await deliverAndLogEmail({
+      appointmentId: updated.id,
+      notificationType: 'APPOINTMENT_MEET_LINK_SENT',
+      to: updated.client.email,
+      subject: `Google Meet Link Ready — Charles Websites (${updated.referenceNumber})`,
+      html: renderEmailLayout({
+        title: 'Your Google Meet Link Is Ready',
+        preheader: `Join link for ${updated.appointmentDate} at ${updated.startTime} EAT`,
+        badge: updated.status,
+        badgeColor: '#059669',
+        bodyHtml: `
+          <p style="margin:0 0 12px 0;font-size:14px;">Dear <strong>${escapeEmailHtml(updated.client.fullName)}</strong>,</p>
+          <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;">Your consultation with <strong>Charles Websites</strong> has been scheduled on Google Calendar with a dedicated video meeting room.</p>
+          ${renderDetailsTable([
+            ['Reference Number', updated.referenceNumber],
+            ['Service', serviceName],
+            ['Date & Time', `${updated.appointmentDate} (${updated.startTime} – ${updated.endTime} EAT)`],
+            ['Google Meet Link', newMeetLink],
+          ])}
+          ${renderMeetButtonHtml(newMeetLink)}
+          <p style="margin:12px 0 0 0;font-size:12px;color:#686868;">Check appointment status anytime: <a href="${statusUrl}" style="color:#7137D8;">${statusUrl}</a></p>
+        `,
+      }),
+    }).catch(() => {});
+
+    await sendEmail({
+      to: adminEmail,
+      replyTo: updated.client.email,
+      subject: `[Google Meet Created] ${updated.referenceNumber} — ${updated.client.fullName}`,
+      html: renderEmailLayout({
+        title: 'Google Meet Link Generated',
+        preheader: `${updated.client.fullName} — ${updated.appointmentDate} ${updated.startTime} EAT`,
+        badge: 'CALENDAR SYNCED',
+        badgeColor: '#7137D8',
+        bodyHtml: `
+          ${renderDetailsTable([
+            ['Reference Number', updated.referenceNumber],
+            ['Client', `${updated.client.fullName} (${updated.client.email})`],
+            ['Service', serviceName],
+            ['Date & Time', `${updated.appointmentDate} (${updated.startTime} – ${updated.endTime} EAT)`],
+            ['Google Meet Link', newMeetLink],
+          ])}
+          ${renderMeetButtonHtml(newMeetLink)}
+        `,
+      }),
+    }).catch(() => {});
+  };
+
+  if (app.googleEventId) {
+    const patchRes = await updateAppointmentCalendarEvent(
+      {
+        googleEventId: app.googleEventId,
+        appointmentDate: app.appointmentDate,
+        startTime: app.startTime,
+        endTime: app.endTime,
+        serviceName,
+        clientName: app.client.fullName,
+        referenceNumber: app.referenceNumber,
+        meetingType: app.meetingType,
+        needsMeetLink: app.meetingType === 'online' && !existingMeetLink,
+      },
+      googleAccessToken
+    );
+
+    const updatedApp: AppointmentRecord =
+      patchRes.meetLink && patchRes.meetLink !== app.meetingLink
+        ? { ...app, meetingLink: patchRes.meetLink, updatedAt: new Date().toISOString() }
+        : app;
+
+    if (updatedApp !== app) {
+      await persistSingleAppointmentUpdate(updatedApp);
+      await notifyMeetReady(updatedApp, patchRes.meetLink);
+    }
+
+    await logAdminActivity(
+      adminId,
+      'CALENDAR_EVENT_UPDATED',
+      `Updated Google Calendar event for ${app.referenceNumber}.`
+    );
+    return updatedApp;
+  }
+
+  const calRes = await createAppointmentCalendarEvent(
+    {
+      referenceNumber: app.referenceNumber,
+      serviceName,
+      clientName: app.client.fullName,
+      clientEmail: app.client.email,
+      clientPhone: app.client.phone,
+      appointmentDate: app.appointmentDate,
+      startTime: app.startTime,
+      endTime: app.endTime,
+      meetingType: app.meetingType,
+      meetingLocation,
+      projectDescription: app.projectDescription,
+    },
+    googleAccessToken
+  );
+
+  if (!calRes.googleEventId) {
+    throw new Error(calRes.error || 'Could not create Google Calendar event.');
+  }
+
+  const newMeetLink = calRes.meetLink || existingMeetLink;
+  const updated: AppointmentRecord = {
+    ...app,
+    googleEventId: calRes.googleEventId,
+    meetingLink: newMeetLink,
+    updatedAt: new Date().toISOString(),
+  };
+
+  await persistSingleAppointmentUpdate(updated);
+  await logAdminActivity(
+    adminId,
+    'CALENDAR_EVENT_CREATED',
+    `Synced ${updated.referenceNumber} to Google Calendar.`
+  );
+
+  await notifyMeetReady(updated, newMeetLink);
+
+  return updated;
+}
+
+export async function unsyncAppointmentFromGoogleCalendar(
+  id: string,
+  adminId: string,
+  googleAccessToken: string
+): Promise<AppointmentRecord> {
+  const app = await getAppointmentById(id);
+  if (!app) throw new Error('Appointment not found.');
+
+  if (app.googleEventId) {
+    const ok = await deleteAppointmentCalendarEvent(app.googleEventId, googleAccessToken);
+    if (!ok) {
+      throw new Error('Could not remove the event from Google Calendar.');
+    }
+  }
+
+  const updated: AppointmentRecord = {
+    ...app,
+    googleEventId: undefined,
+    updatedAt: new Date().toISOString(),
+  };
+
+  await persistSingleAppointmentUpdate(updated);
+  await logAdminActivity(
+    adminId,
+    'CALENDAR_EVENT_REMOVED',
+    `Removed Google Calendar event for ${updated.referenceNumber}.`
+  );
+  return updated;
+}
+
+export async function deleteAppointmentRecord(
+  id: string,
+  adminId: string,
+  googleAccessToken?: string
+): Promise<boolean> {
   const app = await getAppointmentById(id);
   if (!app) return false;
 
-  if (app.googleEventId) {
-    await deleteAppointmentCalendarEvent(app.googleEventId).catch(() => {});
+  if (app.googleEventId && googleAccessToken) {
+    await deleteAppointmentCalendarEvent(app.googleEventId, googleAccessToken).catch(() => {});
   }
 
   const pool = getMysqlPool();
@@ -2160,6 +2431,7 @@ export async function runReminderJob(): Promise<{
     const adminEmail = settings.adminNotificationEmail || getAdminNotificationEmail();
 
     if (hoursUntil <= 24.5 && hoursUntil > 1.5 && !alreadySent.has(`${app.id}:REMINDER_24H`)) {
+      const realMeetLink = normalizeMeetingLink(app.meetingLink);
       const sent = await deliverAndLogEmail({
         appointmentId: app.id,
         notificationType: 'REMINDER_24H',
@@ -2180,22 +2452,24 @@ export async function runReminderJob(): Promise<{
               [
                 app.meetingType === 'online' ? 'Google Meet' : 'Location',
                 app.meetingType === 'online'
-                  ? app.meetingLink || 'Online Meet'
+                  ? realMeetLink || 'Link shared prior to meeting'
                   : app.meetingLocation || settings.physicalLocation,
               ],
             ])}
+            ${app.meetingType === 'online' ? renderMeetButtonHtml(realMeetLink) : ''}
           `,
         }),
       });
       await sendEmail({
         to: adminEmail,
         subject: `[24h Reminder] ${app.referenceNumber} — ${app.client.fullName} (${app.appointmentDate} ${app.startTime})`,
-        html: `<p>Upcoming appointment in 24h: <strong>${escapeEmailHtml(app.client.fullName)}</strong> (${escapeEmailHtml(serviceName)}) at ${app.appointmentDate} ${app.startTime} EAT.</p>`,
+        html: `<p>Upcoming appointment in 24h: <strong>${escapeEmailHtml(app.client.fullName)}</strong> (${escapeEmailHtml(serviceName)}) at ${app.appointmentDate} ${app.startTime} EAT.${realMeetLink ? ` Meet: <a href="${escapeEmailHtml(realMeetLink)}">${escapeEmailHtml(realMeetLink)}</a>` : ''}</p>`,
       }).catch(() => {});
       if (sent) sent24h += 1;
     }
 
     if (hoursUntil <= 1.25 && hoursUntil > 0 && !alreadySent.has(`${app.id}:REMINDER_1H`)) {
+      const realMeetLink = normalizeMeetingLink(app.meetingLink);
       const sent = await deliverAndLogEmail({
         appointmentId: app.id,
         notificationType: 'REMINDER_1H',
@@ -2215,10 +2489,11 @@ export async function runReminderJob(): Promise<{
               [
                 app.meetingType === 'online' ? 'Google Meet Link' : 'Location',
                 app.meetingType === 'online'
-                  ? app.meetingLink || 'Online Meet'
+                  ? realMeetLink || 'Online Meet'
                   : app.meetingLocation || settings.physicalLocation,
               ],
             ])}
+            ${app.meetingType === 'online' ? renderMeetButtonHtml(realMeetLink) : ''}
           `,
         }),
       });

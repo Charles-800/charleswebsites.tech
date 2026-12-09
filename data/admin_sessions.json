@@ -1,0 +1,22 @@
+[
+  {
+    "id": "sess_6c06b6c8adbc4c74",
+    "adminId": "adm_d64f254187e44547",
+    "sessionTokenHash": "99215a7914d2d222157bf8cd74faa975cb08291178c9c3a06b97312be746316b",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "ipAddress": "129.222.147.70",
+    "rememberMe": true,
+    "expiresAt": "2027-01-05T18:49:14.004Z",
+    "createdAt": "2026-12-06T18:49:14.004Z"
+  },
+  {
+    "id": "sess_a64d929679724ee2",
+    "adminId": "adm_d64f254187e44547",
+    "sessionTokenHash": "af3afbd5942d0284edf0e130507a6d95f1fc37051411850ccf31bde2ac9d85e8",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "ipAddress": "129.222.147.70",
+    "rememberMe": true,
+    "expiresAt": "2027-01-05T18:49:03.361Z",
+    "createdAt": "2026-12-06T18:49:03.361Z"
+  }
+]

@@ -1,0 +1,13 @@
+[
+  {
+    "id": "msg_1ea6bc4d5a5a4c",
+    "projectId": "prj_909ec1bc33d94d",
+    "accountId": "cpa_4dd84bb8e3454923",
+    "senderType": "team",
+    "senderName": "Charles Ramoya (Lead Engineer)",
+    "body": "Welcome to the Charles Websites Client Portal, charles wafla ramoya. Your project roadmap, deliverables for review, and billing invoices are all tracked here. Send us a message anytime if you have brand assets or revision notes.",
+    "readByClient": false,
+    "readByTeam": true,
+    "createdAt": "2026-12-09T14:02:13.851Z"
+  }
+]

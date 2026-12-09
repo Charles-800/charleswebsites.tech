@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -26,7 +26,17 @@ import {
   Menu,
   AlertCircle,
   RefreshCw,
+  FolderKanban,
+  Bot,
 } from 'lucide-react';
+import {
+  clearGoogleCalendarToken,
+  googleCalendarSignIn,
+  googleCalendarSignInWithRedirect,
+  googleCalendarSignOut,
+  initGoogleCalendarAuth,
+  normalizeGoogleAuthError,
+} from '@/lib/client/googleWorkspaceAuth';
 import type {
   ActivityLogItem,
   AdminSessionItem,
@@ -37,10 +47,12 @@ import type {
   CalendarStatusInfo,
   DashboardAdmin,
   DashboardAppointment,
+  DashboardChatLead,
   DashboardClient,
   DashboardService,
   DashboardSettings,
   DashboardTab,
+  GoogleCalendarEventItem,
   NotificationLogItem,
 } from './types';
 import CalendarSchedulePanel from './components/CalendarSchedulePanel';
@@ -59,6 +71,8 @@ import {
   RejectAppointmentDialog,
   RescheduleDialog,
 } from './components/AppointmentModals';
+import ClientPortalManagerPanel from './components/ClientPortalManagerPanel';
+import ChatbotLeadsPanel from './components/ChatbotLeadsPanel';
 
 interface AdminDashboardClientProps {
   initialTab?: DashboardTab;
@@ -76,6 +90,7 @@ interface AdminDashboardClientProps {
   currentSessionId: string;
   initialActivityLogs: ActivityLogItem[];
   initialCalendarStatus: CalendarStatusInfo;
+  initialChatLeads: DashboardChatLead[];
   todayNairobi: string;
 }
 
@@ -104,6 +119,7 @@ export default function AdminDashboardClient({
   currentSessionId,
   initialActivityLogs,
   initialCalendarStatus,
+  initialChatLeads,
   todayNairobi,
 }: AdminDashboardClientProps) {
   const router = useRouter();
@@ -126,6 +142,7 @@ export default function AdminDashboardClient({
   const [activityLogs, setActivityLogs] = useState<ActivityLogItem[]>(initialActivityLogs);
   const [calendarStatus, setCalendarStatus] =
     useState<CalendarStatusInfo>(initialCalendarStatus);
+  const [chatLeads, setChatLeads] = useState<DashboardChatLead[]>(initialChatLeads);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -139,14 +156,147 @@ export default function AdminDashboardClient({
   const [rescheduleTarget, setRescheduleTarget] = useState<DashboardAppointment | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
 
+  // Google Calendar in-memory OAuth state (never persisted in localStorage/sessionStorage)
+  const [googleAccessToken, setGoogleAccessToken] = useState<string | null>(null);
+  const [googleEmail, setGoogleEmail] = useState<string | null>(null);
+  const [googleEvents, setGoogleEvents] = useState<GoogleCalendarEventItem[]>([]);
+  const [googleAuthBusy, setGoogleAuthBusy] = useState(false);
+  const [googleAuthError, setGoogleAuthError] = useState<{
+    message: string;
+    canTryRedirect: boolean;
+  } | null>(null);
+  const [approveSyncPrompt, setApproveSyncPrompt] = useState<{
+    appointment: DashboardAppointment;
+    payload: Record<string, unknown>;
+  } | null>(null);
+
   const showToast = (type: 'success' | 'error', msg: string) => {
     setToast({ type, msg });
+  };
+
+  const fetchGoogleEventsWithToken = useCallback(async (token: string | null) => {
+    if (!token) {
+      setGoogleEvents([]);
+      return;
+    }
+    setGoogleAuthBusy(true);
+    try {
+      const res = await fetch('/api/admin/calendar', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.status === 401 || data.needsGoogleAuth) {
+        clearGoogleCalendarToken();
+        setGoogleAccessToken(null);
+        setGoogleEvents([]);
+        setCalendarStatus((prev) => ({ ...prev, connected: false }));
+        return;
+      }
+      if (res.ok && data.ok) {
+        setGoogleEvents(data.events || []);
+        if (data.calendarEmail) {
+          setGoogleEmail(data.calendarEmail);
+        }
+        setCalendarStatus({
+          oauthConfigured: true,
+          connected: true,
+          calendarEmail: data.calendarEmail || undefined,
+          updatedAt: data.updatedAt,
+        });
+      }
+    } catch {
+      // Non-fatal UI sync failure
+    } finally {
+      setGoogleAuthBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = initGoogleCalendarAuth(
+      (user, token) => {
+        setGoogleAccessToken(token);
+        if (user?.email) setGoogleEmail(user.email);
+        setGoogleAuthError(null);
+        void fetchGoogleEventsWithToken(token);
+      },
+      (user) => {
+        setGoogleAccessToken(null);
+        setGoogleEmail(user?.email || null);
+        setGoogleEvents([]);
+      },
+      (authErr) => {
+        setGoogleAuthError({
+          message: authErr.message,
+          canTryRedirect: authErr.canTryRedirect,
+        });
+      }
+    );
+    return () => unsubscribe();
+  }, [fetchGoogleEventsWithToken]);
+
+  const handleGoogleSignIn = async () => {
+    setGoogleAuthBusy(true);
+    setGoogleAuthError(null);
+    try {
+      const res = await googleCalendarSignIn();
+      setGoogleAccessToken(res.accessToken);
+      if (res.user?.email) {
+        setGoogleEmail(res.user.email);
+      }
+      setGoogleAuthError(null);
+      await fetchGoogleEventsWithToken(res.accessToken);
+      showToast('success', 'Connected Google Calendar.');
+    } catch (err) {
+      const normalized = normalizeGoogleAuthError(err);
+      setGoogleAuthError({
+        message: normalized.message,
+        canTryRedirect: normalized.canTryRedirect,
+      });
+      showToast('error', normalized.message);
+    } finally {
+      setGoogleAuthBusy(false);
+    }
+  };
+
+  const handleGoogleRedirectSignIn = async () => {
+    setGoogleAuthBusy(true);
+    setGoogleAuthError(null);
+    try {
+      await googleCalendarSignInWithRedirect();
+    } catch (err) {
+      const normalized = normalizeGoogleAuthError(err);
+      setGoogleAuthError({
+        message: normalized.message,
+        canTryRedirect: normalized.canTryRedirect,
+      });
+      showToast('error', normalized.message);
+      setGoogleAuthBusy(false);
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    setGoogleAuthBusy(true);
+    try {
+      await googleCalendarSignOut();
+      setGoogleAccessToken(null);
+      setGoogleEmail(null);
+      setGoogleEvents([]);
+      setGoogleAuthError(null);
+      setCalendarStatus((prev) => ({ ...prev, connected: false, calendarEmail: undefined }));
+      showToast('success', 'Signed out of Google Calendar.');
+    } finally {
+      setGoogleAuthBusy(false);
+    }
   };
 
   const refreshAllData = async () => {
     setRefreshing(true);
     try {
-      const [appRes, srvRes, availRes, blkRes, cliRes, ntfRes, profRes, calRes] =
+      const calendarHeaders: Record<string, string> = {};
+      if (googleAccessToken) {
+        calendarHeaders.Authorization = `Bearer ${googleAccessToken}`;
+      }
+      const [appRes, srvRes, availRes, blkRes, cliRes, ntfRes, profRes, calRes, leadsRes] =
         await Promise.all([
           fetch('/api/admin/appointments'),
           fetch('/api/admin/services'),
@@ -155,7 +305,8 @@ export default function AdminDashboardClient({
           fetch('/api/admin/clients'),
           fetch('/api/admin/notifications'),
           fetch('/api/admin/profile'),
-          fetch('/api/admin/calendar'),
+          fetch('/api/admin/calendar', { headers: calendarHeaders }),
+          fetch('/api/chat/leads'),
         ]);
 
       if (appRes.status === 401) {
@@ -163,7 +314,7 @@ export default function AdminDashboardClient({
         return;
       }
 
-      const [appData, srvData, availData, blkData, cliData, ntfData, profData, calData] =
+      const [appData, srvData, availData, blkData, cliData, ntfData, profData, calData, leadsData] =
         await Promise.all([
           appRes.json(),
           srvRes.json(),
@@ -173,6 +324,7 @@ export default function AdminDashboardClient({
           ntfRes.json(),
           profRes.json(),
           calRes.json(),
+          leadsRes.json(),
         ]);
 
       if (appData.ok) {
@@ -193,7 +345,15 @@ export default function AdminDashboardClient({
         setSessions(profData.sessions || []);
         setActivityLogs(profData.activityLogs || []);
       }
-      if (calData.ok) setCalendarStatus(calData);
+      if (calData.ok) {
+        setCalendarStatus(calData);
+        if (Array.isArray(calData.events)) {
+          setGoogleEvents(calData.events);
+        }
+      }
+      if (leadsData.ok && Array.isArray(leadsData.leads)) {
+        setChatLeads(leadsData.leads);
+      }
     } catch {
       showToast('error', 'Failed to refresh dashboard data.');
     } finally {
@@ -201,10 +361,11 @@ export default function AdminDashboardClient({
     }
   };
 
-  const handleAppointmentAction = async (
+  const executeAppointmentAction = async (
     id: string,
     payload: Record<string, unknown>,
-    successMsg: string
+    successMsg: string,
+    includeGoogleBearer = true
   ) => {
     if (payload._refreshOnly) {
       showToast('success', successMsg);
@@ -212,9 +373,14 @@ export default function AdminDashboardClient({
       return;
     }
 
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (includeGoogleBearer && googleAccessToken) {
+      headers.Authorization = `Bearer ${googleAccessToken}`;
+    }
+
     const res = await fetch(`/api/admin/appointments/${encodeURIComponent(id)}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -229,19 +395,36 @@ export default function AdminDashboardClient({
     await refreshAllData();
   };
 
+  const handleAppointmentAction = async (
+    id: string,
+    payload: Record<string, unknown>,
+    successMsg: string
+  ) => {
+    if (payload.action === 'approve' && googleAccessToken) {
+      const target = appointments.find((a) => a.id === id);
+      if (target && !target.googleEventId) {
+        setApproveSyncPrompt({ appointment: target, payload });
+        return;
+      }
+    }
+    await executeAppointmentAction(id, payload, successMsg, true);
+  };
+
   const handleConfirmReject = async (id: string, reason: string) => {
-    await handleAppointmentAction(
+    await executeAppointmentAction(
       id,
       { action: 'reject', rejectionReason: reason },
-      'Appointment rejected directly from dashboard.'
+      'Appointment rejected directly from dashboard.',
+      true
     );
   };
 
   const handleConfirmReschedule = async (id: string, date: string, startTime: string) => {
-    await handleAppointmentAction(
+    await executeAppointmentAction(
       id,
       { action: 'reschedule', appointmentDate: date, startTime },
-      `Appointment rescheduled to ${date} ${startTime} EAT.`
+      `Appointment rescheduled to ${date} ${startTime} EAT.`,
+      true
     );
   };
 
@@ -357,6 +540,13 @@ export default function AdminDashboardClient({
       badge: analytics.stats.completed,
     },
     { id: 'calendar', label: 'Calendar', icon: <Calendar className="h-4 w-4" /> },
+    {
+      id: 'chatbot-leads',
+      label: 'Chatbot Leads',
+      icon: <Bot className="h-4 w-4 text-[#FF7A91]" />,
+      badge: chatLeads.filter((l) => l.status === 'NEW').length,
+    },
+    { id: 'client-portal', label: 'Client Portal', icon: <FolderKanban className="h-4 w-4 text-[#C4A5FF]" /> },
     { id: 'clients', label: 'Clients', icon: <Users className="h-4 w-4" /> },
     { id: 'services', label: 'Services', icon: <Briefcase className="h-4 w-4" /> },
     { id: 'availability', label: 'Availability Settings', icon: <Sliders className="h-4 w-4" /> },
@@ -799,11 +989,32 @@ export default function AdminDashboardClient({
               blockedDates={blockedDates}
               blockedSlots={blockedSlots}
               calendarStatus={calendarStatus}
+              googleAccessToken={googleAccessToken}
+              googleEmail={googleEmail}
+              googleEvents={googleEvents}
+              googleAuthBusy={googleAuthBusy}
+              googleAuthError={googleAuthError}
+              onGoogleSignIn={handleGoogleSignIn}
+              onGoogleRedirectSignIn={handleGoogleRedirectSignIn}
+              onGoogleSignOut={handleGoogleSignOut}
+              onRefreshGoogleEvents={() => fetchGoogleEventsWithToken(googleAccessToken)}
               todayNairobi={todayNairobi}
               onSelectAppointment={(app) => setDetailApp(app)}
               onRefreshData={refreshAllData}
               onToast={showToast}
             />
+          )}
+
+          {activeTab === 'chatbot-leads' && (
+            <ChatbotLeadsPanel
+              leads={chatLeads}
+              onRefreshData={refreshAllData}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'client-portal' && (
+            <ClientPortalManagerPanel onToast={showToast} />
           )}
 
           {activeTab === 'clients' && (
@@ -856,6 +1067,7 @@ export default function AdminDashboardClient({
       {detailApp && (
         <AppointmentDetailModal
           appointment={detailApp}
+          googleAccessToken={googleAccessToken}
           onClose={() => setDetailApp(null)}
           onAction={handleAppointmentAction}
           onOpenRejectDialog={(app) => setRejectTarget(app)}
@@ -866,6 +1078,7 @@ export default function AdminDashboardClient({
       {rejectTarget && (
         <RejectAppointmentDialog
           appointment={rejectTarget}
+          googleAccessToken={googleAccessToken}
           onClose={() => setRejectTarget(null)}
           onConfirmReject={handleConfirmReject}
         />
@@ -874,6 +1087,7 @@ export default function AdminDashboardClient({
       {rescheduleTarget && (
         <RescheduleDialog
           appointment={rescheduleTarget}
+          googleAccessToken={googleAccessToken}
           onClose={() => setRescheduleTarget(null)}
           onConfirmReschedule={handleConfirmReschedule}
         />
@@ -883,10 +1097,74 @@ export default function AdminDashboardClient({
         <ManualAddAppointmentModal
           services={services}
           todayNairobi={todayNairobi}
+          googleAccessToken={googleAccessToken}
           onClose={() => setShowAddModal(false)}
           onCreated={refreshAllData}
           onToast={showToast}
         />
+      )}
+
+      {approveSyncPrompt && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121218] p-6 text-white space-y-4 shadow-2xl">
+            <h3 className="text-lg font-extrabold">Approve &amp; Sync to Google Calendar?</h3>
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              You are signed in to Google Calendar (
+              <strong className="text-white">{googleEmail}</strong>). Would you like to create a
+              Google Calendar event (with Google Meet link if online) for{' '}
+              <span className="font-mono text-[#C4A5FF]">
+                {approveSyncPrompt.appointment.referenceNumber}
+              </span>{' '}
+              on{' '}
+              <span className="font-mono">
+                {approveSyncPrompt.appointment.appointmentDate}{' '}
+                {approveSyncPrompt.appointment.startTime} EAT
+              </span>
+              ?
+            </p>
+            <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setApproveSyncPrompt(null)}
+                className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-zinc-300 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = approveSyncPrompt;
+                  setApproveSyncPrompt(null);
+                  await executeAppointmentAction(
+                    target.appointment.id,
+                    target.payload,
+                    `Approved ${target.appointment.referenceNumber} locally.`,
+                    false
+                  );
+                }}
+                className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+              >
+                Approve Locally Only
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = approveSyncPrompt;
+                  setApproveSyncPrompt(null);
+                  await executeAppointmentAction(
+                    target.appointment.id,
+                    target.payload,
+                    `Approved ${target.appointment.referenceNumber} & synced to Google Calendar.`,
+                    true
+                  );
+                }}
+                className="rounded-xl bg-[#7137D8] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#5E28C2] cursor-pointer"
+              >
+                Approve &amp; Add Event
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

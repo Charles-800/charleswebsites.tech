@@ -11,6 +11,7 @@ import {
   rescheduleAppointment,
   updateAppointmentNotes,
 } from '@/lib/server/appointmentStore';
+import { extractBearerToken } from '@/lib/server/googleCalendar';
 import { isAllowedOrigin } from '@/lib/server/security';
 
 export async function GET(
@@ -50,12 +51,14 @@ export async function PATCH(
     const body = await request.json();
     const action = String(body.action || '').toLowerCase();
     const adminId = auth.admin.id;
+    const googleAccessToken = extractBearerToken(request);
 
     if (action === 'approve' || body.status === 'APPROVED') {
       const updated = await approveAppointment(id, adminId, {
         adminNotes: body.adminNotes,
         meetingLink: body.meetingLink,
         meetingLocation: body.meetingLocation,
+        googleAccessToken,
       });
       return NextResponse.json({ ok: true, appointment: updated });
     }
@@ -65,7 +68,8 @@ export async function PATCH(
         id,
         adminId,
         body.rejectionReason,
-        body.adminNotes
+        body.adminNotes,
+        googleAccessToken
       );
       return NextResponse.json({ ok: true, appointment: updated });
     }
@@ -84,7 +88,8 @@ export async function PATCH(
         adminId,
         newDate,
         newStartTime,
-        body.adminNotes
+        body.adminNotes,
+        googleAccessToken
       );
       return NextResponse.json({ ok: true, appointment: updated });
     }
@@ -95,7 +100,12 @@ export async function PATCH(
     }
 
     if (action === 'cancel' || body.status === 'CANCELLED') {
-      const updated = await cancelAppointment(id, adminId, body.reason || body.rejectionReason);
+      const updated = await cancelAppointment(
+        id,
+        adminId,
+        body.reason || body.rejectionReason,
+        googleAccessToken
+      );
       return NextResponse.json({ ok: true, appointment: updated });
     }
 
@@ -144,7 +154,8 @@ export async function DELETE(
   }
 
   const { id } = await context.params;
-  const deleted = await deleteAppointmentRecord(id, auth.admin.id);
+  const googleAccessToken = extractBearerToken(request);
+  const deleted = await deleteAppointmentRecord(id, auth.admin.id, googleAccessToken);
   if (!deleted) {
     return NextResponse.json({ ok: false, error: 'Appointment not found.' }, { status: 404 });
   }

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "dlv_0d7a40664f6e4e",
+    "projectId": "prj_909ec1bc33d94d",
+    "accountId": "cpa_4dd84bb8e3454923",
+    "title": "Interactive Homepage & Conversion Layout",
+    "category": "UI / UX Prototype",
+    "description": "Desktop and mobile layout preview featuring hero messaging, trust proof sections, and consultation booking CTA. Please review and approve or request revisions.",
+    "previewUrl": "https://charleswebsites.tech/portfolio",
+    "version": "v1.2",
+    "status": "Pending Review",
+    "clientFeedback": null,
+    "reviewedAt": null,
+    "createdAt": "2026-12-09T14:02:13.851Z",
+    "updatedAt": "2026-12-09T14:02:13.851Z"
+  },
+  {
+    "id": "dlv_b15b415984714f",
+    "projectId": "prj_909ec1bc33d94d",
+    "accountId": "cpa_4dd84bb8e3454923",
+    "title": "Project Scope & Sitemap Blueprint",
+    "category": "Architecture",
+    "description": "Approved page hierarchy, core conversion goals, and technical delivery schedule ready for your review.",
+    "previewUrl": "https://charleswebsites.tech/services",
+    "version": "v1.0",
+    "status": "Approved",
+    "clientFeedback": "Scope confirmed during project onboarding.",
+    "reviewedAt": "2026-12-09T14:02:13.851Z",
+    "createdAt": "2026-12-09T14:02:13.851Z",
+    "updatedAt": "2026-12-09T14:02:13.851Z"
+  }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "adm_d64f254187e44547",
+    "fullName": "Charles wafla ramoya",
+    "username": "charles",
+    "email": "ramoyacharles920@gmail.com",
+    "passwordHash": "$2b$12$Nop1tWLWCb8XvBL38Y7kyOeQvAqkX88arROcGZyO7UJaDvP0E7SSW",
+    "role": "super_admin",
+    "isActive": true,
+    "lastLogin": "2026-12-06T18:49:14.004Z",
+    "createdAt": "2026-12-06T18:48:37.146Z",
+    "updatedAt": "2026-12-06T18:49:14.004Z"
+  }
+]

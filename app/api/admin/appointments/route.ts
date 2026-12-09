@@ -7,6 +7,7 @@ import {
   getDashboardAnalytics,
   normalizeStatus,
 } from '@/lib/server/appointmentStore';
+import { extractBearerToken } from '@/lib/server/googleCalendar';
 import { isAllowedOrigin, sanitizeSingleLine } from '@/lib/server/security';
 
 export async function GET(request: NextRequest) {
@@ -102,6 +103,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const googleAccessToken = extractBearerToken(request);
+
     const appointment = await createAppointment({
       fullName,
       email,
@@ -115,6 +118,7 @@ export async function POST(request: NextRequest) {
       projectDescription,
       initialStatus,
       createdByAdminId: auth.admin.id,
+      googleAccessToken,
     });
 
     return NextResponse.json({ ok: true, appointment }, { status: 201 });

@@ -18,12 +18,14 @@ import type { DashboardAppointment, DashboardService } from '../types';
 
 export function AppointmentDetailModal({
   appointment,
+  googleAccessToken,
   onClose,
   onAction,
   onOpenRejectDialog,
   onOpenRescheduleDialog,
 }: {
   appointment: DashboardAppointment;
+  googleAccessToken?: string | null;
   onClose: () => void;
   onAction: (
     id: string,
@@ -34,8 +36,13 @@ export function AppointmentDetailModal({
   onOpenRescheduleDialog: (app: DashboardAppointment) => void;
 }) {
   const [notes, setNotes] = useState(appointment.adminNotes || '');
-  const [meetingLinkInput, setMeetingLinkInput] = useState(appointment.meetingLink || '');
+  const [meetingLinkInput, setMeetingLinkInput] = useState(
+    appointment.meetingLink && appointment.meetingLink !== 'https://meet.google.com/new'
+      ? appointment.meetingLink
+      : ''
+  );
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmCancelCalendar, setConfirmCancelCalendar] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const run = async (payload: Record<string, unknown>, msg: string) => {
@@ -50,9 +57,17 @@ export function AppointmentDetailModal({
   const handleDelete = async () => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/admin/appointments/${encodeURIComponent(appointment.id)}?confirm=true`, {
-        method: 'DELETE',
-      });
+      const headers: Record<string, string> = {};
+      if (googleAccessToken) {
+        headers.Authorization = `Bearer ${googleAccessToken}`;
+      }
+      const res = await fetch(
+        `/api/admin/appointments/${encodeURIComponent(appointment.id)}?confirm=true`,
+        {
+          method: 'DELETE',
+          headers,
+        }
+      );
       if (res.ok) {
         onClose();
         await onAction(appointment.id, { _refreshOnly: true }, 'Appointment deleted permanently.');
@@ -248,12 +263,16 @@ export function AppointmentDetailModal({
             <button
               type="button"
               disabled={busy}
-              onClick={() =>
-                run(
-                  { action: 'cancel', reason: 'Cancelled by administrator' },
-                  `Cancelled ${appointment.referenceNumber}.`
-                )
-              }
+              onClick={() => {
+                if (appointment.googleEventId && googleAccessToken) {
+                  setConfirmCancelCalendar(true);
+                } else {
+                  void run(
+                    { action: 'cancel', reason: 'Cancelled by administrator' },
+                    `Cancelled ${appointment.referenceNumber}.`
+                  );
+                }
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs font-bold text-zinc-300 hover:bg-white/15 cursor-pointer"
             >
               <Ban className="h-4 w-4" />
@@ -261,6 +280,41 @@ export function AppointmentDetailModal({
             </button>
           )}
         </div>
+
+        {confirmCancelCalendar && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs space-y-3">
+            <p className="font-bold text-amber-200">
+              Confirm Cancellation &amp; Google Calendar Event Removal
+            </p>
+            <p className="text-zinc-300">
+              Cancelling <span className="font-mono">{appointment.referenceNumber}</span> will also
+              delete the linked event from your connected Google Calendar and notify the attendee.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setConfirmCancelCalendar(false);
+                  await run(
+                    { action: 'cancel', reason: 'Cancelled by administrator' },
+                    `Cancelled ${appointment.referenceNumber} and removed Google Calendar event.`
+                  );
+                }}
+                className="rounded-lg bg-rose-600 px-3.5 py-1.5 font-bold text-white hover:bg-rose-500 cursor-pointer"
+              >
+                Confirm Cancel &amp; Remove Event
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmCancelCalendar(false)}
+                className="rounded-lg border border-white/15 px-3 py-1.5 text-zinc-300 hover:text-white cursor-pointer"
+              >
+                Keep Appointment
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="border-t border-white/10 pt-4 flex items-center justify-between">
           {!confirmDelete ? (
@@ -273,8 +327,14 @@ export function AppointmentDetailModal({
               <span>Delete Appointment Record</span>
             </button>
           ) : (
-            <div className="flex items-center gap-3 text-xs">
-              <span className="text-rose-300 font-semibold">Confirm permanent deletion?</span>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <span className="text-rose-300 font-semibold">
+                Confirm permanent deletion
+                {appointment.googleEventId && googleAccessToken
+                  ? ' (also removes the linked Google Calendar event)'
+                  : ''}
+                ?
+              </span>
               <button
                 type="button"
                 disabled={busy}
@@ -300,10 +360,12 @@ export function AppointmentDetailModal({
 
 export function RejectAppointmentDialog({
   appointment,
+  googleAccessToken,
   onClose,
   onConfirmReject,
 }: {
   appointment: DashboardAppointment;
+  googleAccessToken?: string | null;
   onClose: () => void;
   onConfirmReject: (id: string, reason: string) => Promise<void>;
 }) {
@@ -331,6 +393,9 @@ export function RejectAppointmentDialog({
         <p className="text-xs text-zinc-400">
           Confirm rejection for <strong className="text-white">{appointment.client?.fullName}</strong> (
           <span className="font-mono text-[#C4A5FF]">{appointment.referenceNumber}</span>). Works immediately from dashboard without email.
+          {appointment.googleEventId && googleAccessToken
+            ? ' This will also remove the linked Google Calendar event.'
+            : ''}
         </p>
         <div>
           <label className="block text-xs font-bold uppercase text-zinc-400 mb-1.5">
@@ -367,10 +432,12 @@ export function RejectAppointmentDialog({
 
 export function RescheduleDialog({
   appointment,
+  googleAccessToken,
   onClose,
   onConfirmReschedule,
 }: {
   appointment: DashboardAppointment;
+  googleAccessToken?: string | null;
   onClose: () => void;
   onConfirmReschedule: (id: string, date: string, startTime: string) => Promise<void>;
 }) {
@@ -418,6 +485,9 @@ export function RescheduleDialog({
         <h3 className="text-lg font-extrabold">Reschedule Appointment</h3>
         <p className="text-xs text-zinc-400">
           {appointment.referenceNumber} · {appointment.client?.fullName}
+          {appointment.googleEventId && googleAccessToken
+            ? ' — Confirming will update the linked Google Calendar event.'
+            : ''}
         </p>
         <div>
           <label className="block text-xs font-bold uppercase text-zinc-400 mb-1.5">
@@ -485,12 +555,14 @@ export function RescheduleDialog({
 export function ManualAddAppointmentModal({
   services,
   todayNairobi,
+  googleAccessToken,
   onClose,
   onCreated,
   onToast,
 }: {
   services: DashboardService[];
   todayNairobi: string;
+  googleAccessToken?: string | null;
   onClose: () => void;
   onCreated: () => Promise<void>;
   onToast: (type: 'success' | 'error', msg: string) => void;
@@ -506,6 +578,7 @@ export function ManualAddAppointmentModal({
     meetingType: 'online' as 'online' | 'physical',
     status: 'APPROVED' as 'APPROVED' | 'PENDING',
     projectDescription: '',
+    syncToGoogleCalendar: Boolean(googleAccessToken),
   });
   const [submitting, setSubmitting] = useState(false);
 
@@ -513,9 +586,13 @@ export function ManualAddAppointmentModal({
     e.preventDefault();
     setSubmitting(true);
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (googleAccessToken && form.syncToGoogleCalendar && form.status === 'APPROVED') {
+        headers.Authorization = `Bearer ${googleAccessToken}`;
+      }
       const res = await fetch('/api/admin/appointments', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(form),
       });
       const data = await res.json();
@@ -635,6 +712,17 @@ export function ManualAddAppointmentModal({
           onChange={(e) => setForm({ ...form, projectDescription: e.target.value })}
           className="w-full rounded-xl border border-white/15 bg-black/60 p-3 text-xs text-white"
         />
+        {googleAccessToken && form.status === 'APPROVED' && (
+          <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-zinc-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.syncToGoogleCalendar}
+              onChange={(e) => setForm({ ...form, syncToGoogleCalendar: e.target.checked })}
+              className="h-4 w-4 rounded border-white/20 text-[#7137D8]"
+            />
+            <span>Also create Google Calendar event &amp; Google Meet invite on submit</span>
+          </label>
+        )}
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"

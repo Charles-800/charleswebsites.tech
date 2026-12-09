@@ -8,7 +8,7 @@ In Hostinger hPanel (**Websites → Manage → Node.js / Deployments**):
 
 ## 2. MySQL Database Setup (Hostinger hPanel → Databases → Management)
 1. Create a MySQL database and user in Hostinger hPanel.
-2. Open **phpMyAdmin** for that database and import `/data/mysql_schema.sql` (or run `/data/migrations/002_admin_portal_and_status.sql` if upgrading an existing database).
+2. Open **phpMyAdmin** for that database and import `/data/mysql_schema.sql` (or run `/data/migrations/002_admin_portal_and_status.sql` and `/data/migrations/003_chatbot_leads.sql` if upgrading an existing database).
 3. Add the MySQL credentials to your Hostinger Environment Variables (`MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE`, or `DATABASE_URL`).
 
 ## 3. Environment Variables (Hostinger hPanel → Environment Variables)
@@ -38,10 +38,11 @@ SMTP_PORT=465
 SMTP_USER=
 SMTP_PASSWORD=
 
-# Optional Google Calendar OAuth
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-GOOGLE_REDIRECT_URI=https://charleswebsites.tech/api/admin/calendar/callback
+# Google Calendar Integration
+# Handled via client-side Google Sign-In (firebase-applet-config.json); no server client secret required.
+
+# AI Sales & Support Chatbot (Server-Side Only — Never expose via NEXT_PUBLIC_)
+GEMINI_API_KEY=your_google_ai_studio_gemini_api_key
 
 # WhatsApp & Reminder Cron
 WHATSAPP_BUSINESS_PHONE=254184648538

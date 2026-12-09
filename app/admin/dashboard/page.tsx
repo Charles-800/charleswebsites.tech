@@ -17,6 +17,7 @@ import {
   getNotificationLogs,
 } from '@/lib/server/appointmentStore';
 import { getGoogleCalendarStatus } from '@/lib/server/googleCalendar';
+import { listChatLeads } from '@/lib/server/chatLeadsStore';
 import AdminDashboardClient from './AdminDashboardClient';
 import type { DashboardTab } from './types';
 
@@ -35,6 +36,8 @@ const VALID_TABS: DashboardTab[] = [
   'rejected',
   'completed',
   'calendar',
+  'chatbot-leads',
+  'client-portal',
   'clients',
   'services',
   'availability',
@@ -71,6 +74,7 @@ export default async function AdminDashboardPage({
     sessions,
     activityLogs,
     calendarStatus,
+    chatLeads,
   ] = await Promise.all([
     listAdmins(),
     getAllAppointments(),
@@ -84,6 +88,7 @@ export default async function AdminDashboardPage({
     listAdminSessions(auth.admin.id),
     getAdminActivityLogs(60),
     getGoogleCalendarStatus(),
+    listChatLeads(250),
   ]);
 
   const todayNairobi = getNairobiDateTimeParts().dateStr;
@@ -105,6 +110,7 @@ export default async function AdminDashboardPage({
       currentSessionId={auth.session.id}
       initialActivityLogs={activityLogs}
       initialCalendarStatus={calendarStatus}
+      initialChatLeads={chatLeads}
       todayNairobi={todayNairobi}
     />
   );

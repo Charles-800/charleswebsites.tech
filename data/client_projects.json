@@ -1,0 +1,18 @@
+[
+  {
+    "id": "prj_909ec1bc33d94d",
+    "accountId": "cpa_4dd84bb8e3454923",
+    "code": "CW-PRJ-693",
+    "title": "charles wafla ramoya — Web Platform & Growth Build",
+    "serviceType": "Custom Website Design & Engineering",
+    "status": "In Progress",
+    "progressPercent": 35,
+    "leadEngineer": "Charles Ramoya · Lead Engineer",
+    "targetLaunchDate": "2026-12-30",
+    "summary": "Active project workspace covering architecture discovery, UI/UX wireframing, full-stack Next.js implementation, SEO setup, and production launch.",
+    "stagingUrl": "https://charleswebsites.tech",
+    "liveUrl": null,
+    "createdAt": "2026-12-09T14:02:13.851Z",
+    "updatedAt": "2026-12-09T14:02:13.851Z"
+  }
+]

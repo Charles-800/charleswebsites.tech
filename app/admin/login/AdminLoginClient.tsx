@@ -196,9 +196,12 @@ export default function AdminLoginClient({
           </button>
         </form>
 
-        <div className="text-center text-xs text-zinc-500 pt-2 border-t border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 pt-2 border-t border-white/10">
           <Link href="/" className="hover:text-zinc-300">
             ← Return to charleswebsites.tech
+          </Link>
+          <Link href="/client-portal" className="font-semibold text-[#C4A5FF] hover:underline">
+            Client Portal →
           </Link>
         </div>
       </div>

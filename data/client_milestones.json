@@ -1,0 +1,54 @@
+[
+  {
+    "id": "mls_e97c768939fc41",
+    "projectId": "prj_909ec1bc33d94d",
+    "accountId": "cpa_4dd84bb8e3454923",
+    "sequenceOrder": 1,
+    "title": "Discovery, Scope & Technical Architecture",
+    "description": "Requirements sign-off, sitemap blueprint, and domain/hosting technical planning.",
+    "dueDate": "2026-12-09",
+    "status": "Completed",
+    "completedAt": "2026-12-09",
+    "createdAt": "2026-12-09T14:02:13.851Z",
+    "updatedAt": "2026-12-09T14:02:13.851Z"
+  },
+  {
+    "id": "mls_1a5bdc787e5c4e",
+    "projectId": "prj_909ec1bc33d94d",
+    "accountId": "cpa_4dd84bb8e3454923",
+    "sequenceOrder": 2,
+    "title": "UI/UX Wireframes & Brand Direction",
+    "description": "Homepage wireframe, responsive mobile layout system, and typography/color palette.",
+    "dueDate": "2026-12-16",
+    "status": "In Progress",
+    "completedAt": null,
+    "createdAt": "2026-12-09T14:02:13.851Z",
+    "updatedAt": "2026-12-09T14:02:13.851Z"
+  },
+  {
+    "id": "mls_85a433ab454249",
+    "projectId": "prj_909ec1bc33d94d",
+    "accountId": "cpa_4dd84bb8e3454923",
+    "sequenceOrder": 3,
+    "title": "Full-Stack Build, Forms & M-Pesa / Integrations",
+    "description": "Interactive pages, CMS/booking integrations, speed optimization, and security hardening.",
+    "dueDate": "2026-12-23",
+    "status": "Upcoming",
+    "completedAt": null,
+    "createdAt": "2026-12-09T14:02:13.851Z",
+    "updatedAt": "2026-12-09T14:02:13.851Z"
+  },
+  {
+    "id": "mls_2427373f14a04d",
+    "projectId": "prj_909ec1bc33d94d",
+    "accountId": "cpa_4dd84bb8e3454923",
+    "sequenceOrder": 4,
+    "title": "QA Audit, SEO Indexing & Live Launch",
+    "description": "Cross-device QA, Google Search Console indexing, SSL check, and handover training.",
+    "dueDate": "2026-12-30",
+    "status": "Upcoming",
+    "completedAt": null,
+    "createdAt": "2026-12-09T14:02:13.851Z",
+    "updatedAt": "2026-12-09T14:02:13.851Z"
+  }
+]

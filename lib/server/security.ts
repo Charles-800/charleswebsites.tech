@@ -56,19 +56,43 @@ export function checkRateLimit(
 export function isAllowedOrigin(req: NextRequest): boolean {
   const origin = req.headers.get('origin');
   const host = req.headers.get('host');
+  const forwardedHostRaw = req.headers.get('x-forwarded-host');
+  const forwardedHost = forwardedHostRaw?.split(',')[0]?.trim().toLowerCase();
 
   // Allow server-to-server or same-origin calls where browsers omit Origin header
   if (!origin) return true;
-  if (!host) return false;
+  if (!host && !forwardedHost) return false;
 
   try {
     const originHost = new URL(origin).host.toLowerCase();
-    if (originHost === host.toLowerCase()) return true;
+    const originHostname = originHost.split(':')[0];
+
+    // Always allow first-party Charles Websites domains behind Hostinger / CDN proxies
+    if (
+      originHostname === 'charleswebsites.tech' ||
+      originHostname === 'www.charleswebsites.tech'
+    ) {
+      return true;
+    }
+
+    if (host && originHost === host.toLowerCase()) return true;
+
+    if (forwardedHost && originHost === forwardedHost) {
+      if (
+        originHostname === 'localhost' ||
+        originHostname === '127.0.0.1' ||
+        originHostname.endsWith('.run.app')
+      ) {
+        return true;
+      }
+    }
 
     const configuredUrls = [
       process.env.NEXT_PUBLIC_SITE_URL,
       process.env.SITE_URL,
       process.env.APP_URL,
+      process.env.NEXT_PUBLIC_DEV_APP_URL,
+      process.env.NEXT_PUBLIC_PRODUCTION_URL,
     ];
     for (const rawUrl of configuredUrls) {
       if (!rawUrl || rawUrl === 'MY_APP_URL' || !rawUrl.startsWith('http')) continue;

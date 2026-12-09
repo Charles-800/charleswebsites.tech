@@ -14,6 +14,8 @@ export type DashboardTab =
   | 'rejected'
   | 'completed'
   | 'calendar'
+  | 'chatbot-leads'
+  | 'client-portal'
   | 'clients'
   | 'services'
   | 'availability'
@@ -149,6 +151,17 @@ export interface CalendarStatusInfo {
   updatedAt?: string;
 }
 
+export interface GoogleCalendarEventItem {
+  id: string;
+  summary: string;
+  start: string;
+  end: string;
+  htmlLink?: string;
+  hangoutLink?: string;
+  location?: string;
+  status?: string;
+}
+
 export interface AnalyticsData {
   stats: {
     total: number;
@@ -162,4 +175,22 @@ export interface AnalyticsData {
   };
   byService: Array<{ serviceId: string; serviceName: string; count: number }>;
   monthlyTrend: Array<{ month: string; count: number }>;
+}
+
+export interface DashboardChatLead {
+  id: string;
+  referenceNumber: string;
+  customerName: string;
+  businessName?: string;
+  phone: string;
+  email?: string;
+  serviceRequired: string;
+  projectDescription: string;
+  estimatedBudget?: string;
+  conversationSummary?: string;
+  sourceLocale: 'en' | 'sw';
+  status: 'NEW' | 'CONTACTED' | 'QUALIFIED' | 'CONVERTED' | 'ARCHIVED';
+  adminNotes?: string;
+  createdAt: string;
+  updatedAt: string;
 }

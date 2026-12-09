@@ -1,0 +1,15 @@
+[
+  {
+    "id": "cpa_4dd84bb8e3454923",
+    "clientId": null,
+    "fullName": "charles wafla ramoya",
+    "email": "charlesramoya1@gmail.com",
+    "phone": "+254112298275",
+    "company": null,
+    "passwordHash": "$2b$12$xHFEn8M0mY1uOWufSgopwO0yr7aqghg6DRuvg5WMbbtfKrqW0/sPe",
+    "isActive": true,
+    "lastLogin": "2026-12-09T14:02:13.922Z",
+    "createdAt": "2026-12-09T14:02:13.846Z",
+    "updatedAt": "2026-12-09T14:02:13.922Z"
+  }
+]

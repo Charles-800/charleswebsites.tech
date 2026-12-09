@@ -179,6 +179,26 @@ CREATE TABLE IF NOT EXISTS `calendar_integrations` (
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 14. Chatbot Leads Table
+CREATE TABLE IF NOT EXISTS `chat_leads` (
+  `id` VARCHAR(64) PRIMARY KEY,
+  `reference_number` VARCHAR(32) NOT NULL UNIQUE,
+  `customer_name` VARCHAR(150) NOT NULL,
+  `business_name` VARCHAR(150) DEFAULT NULL,
+  `phone` VARCHAR(50) NOT NULL,
+  `email` VARCHAR(180) DEFAULT NULL,
+  `service_required` VARCHAR(150) NOT NULL,
+  `project_description` TEXT NOT NULL,
+  `estimated_budget` VARCHAR(120) DEFAULT NULL,
+  `conversation_summary` TEXT DEFAULT NULL,
+  `source_locale` VARCHAR(8) NOT NULL DEFAULT 'en',
+  `status` ENUM('NEW', 'CONTACTED', 'QUALIFIED', 'CONVERTED', 'ARCHIVED') NOT NULL DEFAULT 'NEW',
+  `admin_notes` TEXT DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX `idx_chat_leads_status_date` (`status`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Seed Default Services (idempotent)
 INSERT IGNORE INTO `services` (`id`, `name_en`, `name_sw`, `description_en`, `description_sw`, `duration_minutes`, `default_meeting_type`) VALUES
 ('website-dev', 'Website Design and Development', 'Ubunifu na Ujenzi wa Tovuti', 'Custom responsive business websites, landing pages, and web apps built for speed and conversion.', 'Tovuti za biashara zilizobinafsishwa, kurasa za kutua, na programu za mtandao zenye kasi.', 30, 'both'),
