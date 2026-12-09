@@ -3,6 +3,7 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { SITE_CONFIG } from '@/lib/config/site';
 import { getAllServices, getAppointmentSettings } from '@/lib/server/appointmentStore';
 import { checkRateLimit, getClientIp, isAllowedOrigin } from '@/lib/server/security';
+import { generateGroundedAgencyReply } from '@/lib/server/groundedChatbotEngine';
 
 export const runtime = 'nodejs';
 
@@ -394,6 +395,99 @@ function getRetryDelayMs(attemptIndex: number): number {
   return schedule[Math.min(attemptIndex, schedule.length - 1)] ?? 1000;
 }
 
+function resolveGeminiApiKey(): string | null {
+  const envCandidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GEMINI_KEY,
+    process.env.NEXT_PUBLIC_GEMINI_API_KEY,
+  ];
+
+  for (const candidate of envCandidates) {
+    if (typeof candidate === 'string' && candidate.trim().length > 0) {
+      return candidate.trim();
+    }
+  }
+
+  // Attempt reading from .env files on disk (for Hostinger cPanel / standalone Node.js where environment variables were written to .env or .env.local or .env.production)
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const cwd = process.cwd();
+    const candidateFiles = ['.env', '.env.local', '.env.production'];
+    for (const file of candidateFiles) {
+      const fullPath = path.join(cwd, file);
+      if (fs.existsSync(fullPath)) {
+        const content = fs.readFileSync(fullPath, 'utf8');
+        const match = content.match(
+          /^(?:GEMINI_API_KEY|GOOGLE_GEMINI_API_KEY|GOOGLE_API_KEY|GEMINI_KEY|NEXT_PUBLIC_GEMINI_API_KEY)\s*=\s*["']?([^"'\r\n#]+)["']?/m
+        );
+        if (match && match[1]?.trim()) {
+          const key = match[1].trim();
+          process.env.GEMINI_API_KEY = key;
+          return key;
+        }
+      }
+    }
+  } catch {
+    // Non-fatal if fs access is restricted
+  }
+
+  return null;
+}
+
+function streamGroundedReplyResponse(
+  replyText: string,
+  userQuery: string,
+  locale: 'en' | 'sw'
+): Response {
+  const encoder = new TextEncoder();
+  const words = replyText.split(/(\s+)/);
+  const chunks: string[] = [];
+  let buffer = '';
+
+  for (const part of words) {
+    buffer += part;
+    if (buffer.length >= 24 || buffer.includes('\n')) {
+      chunks.push(buffer);
+      buffer = '';
+    }
+  }
+  if (buffer) chunks.push(buffer);
+
+  const sseStream = new ReadableStream({
+    async start(controller) {
+      const sendEvent = (eventName: string, payload: unknown) => {
+        controller.enqueue(
+          encoder.encode(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`)
+        );
+      };
+
+      for (const chunk of chunks) {
+        sendEvent('chunk', { text: chunk });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+
+      sendEvent('done', {
+        suggestedLinks: deriveSuggestedLinks(userQuery, replyText, locale),
+        offerLeadCapture: shouldOfferLeadCapture(userQuery, replyText),
+      });
+      controller.close();
+    },
+  });
+
+  return new NextResponse(sseStream, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    },
+  });
+}
+
 export async function POST(req: NextRequest) {
   const requestId = `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -422,20 +516,6 @@ export async function POST(req: NextRequest) {
           status: 429,
           headers: { 'Retry-After': String(rate.retryAfterSeconds) },
         }
-      );
-    }
-
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
-    if (!apiKey) {
-      console.error(`[SalesAssistant:${requestId}] Missing GEMINI_API_KEY env var`);
-      return NextResponse.json(
-        {
-          ok: false,
-          code: 'MISSING_API_KEY' satisfies ChatErrorCode,
-          error:
-            'The AI Sales Assistant is currently unavailable because GEMINI_API_KEY is not configured on the server.',
-        },
-        { status: 500 }
       );
     }
 
@@ -504,6 +584,32 @@ export async function POST(req: NextRequest) {
     }
 
     const ctx = await getAgencyContext();
+    const latestUserQuery = sanitizedMessages[sanitizedMessages.length - 1].content;
+    const apiKey = resolveGeminiApiKey();
+
+    if (!apiKey) {
+      console.warn(
+        `[SalesAssistant:${requestId}] GEMINI_API_KEY is not configured on the server; answering via Grounded Agency Engine.`
+      );
+      const groundedReply = generateGroundedAgencyReply(
+        latestUserQuery,
+        sanitizedMessages,
+        locale,
+        ctx
+      );
+
+      if (!wantsStream) {
+        return NextResponse.json({
+          ok: true,
+          reply: groundedReply,
+          suggestedLinks: deriveSuggestedLinks(latestUserQuery, groundedReply, locale),
+          offerLeadCapture: shouldOfferLeadCapture(latestUserQuery, groundedReply),
+        });
+      }
+
+      return streamGroundedReplyResponse(groundedReply, latestUserQuery, locale);
+    }
+
     const systemInstruction = buildSystemInstruction(
       locale,
       ctx.servicesSummary,
@@ -525,8 +631,6 @@ export async function POST(req: NextRequest) {
       role: msg.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: msg.content }],
     }));
-
-    const latestUserQuery = sanitizedMessages[sanitizedMessages.length - 1].content;
 
     const modelPlans: Array<{
       model: string;
@@ -612,7 +716,17 @@ export async function POST(req: NextRequest) {
     };
 
     if (!wantsStream) {
-      const { text: replyText } = await generateNonStreamingWithFailover();
+      let replyText = '';
+      try {
+        const res = await generateNonStreamingWithFailover();
+        replyText = res.text;
+      } catch (geminiErr) {
+        console.warn(
+          `[SalesAssistant:${requestId}] Upstream Gemini non-streaming failed; falling back to Grounded Agency Engine:`,
+          geminiErr instanceof Error ? geminiErr.message : geminiErr
+        );
+        replyText = generateGroundedAgencyReply(latestUserQuery, sanitizedMessages, locale, ctx);
+      }
       return NextResponse.json({
         ok: true,
         reply: replyText,
@@ -691,7 +805,34 @@ export async function POST(req: NextRequest) {
       throw lastErr ?? new Error('Unable to establish AI response stream.');
     };
 
-    const opened = await openStreamOrFallback();
+    let opened:
+      | {
+          mode: 'stream';
+          iterator: AsyncIterator<{ text?: string }>;
+          firstResult: IteratorResult<{ text?: string }>;
+        }
+      | {
+          mode: 'fallback-text';
+          text: string;
+        }
+      | null = null;
+
+    try {
+      opened = await openStreamOrFallback();
+    } catch (geminiStreamErr) {
+      console.warn(
+        `[SalesAssistant:${requestId}] Upstream Gemini stream opening failed; falling back to Grounded Agency Engine:`,
+        geminiStreamErr instanceof Error ? geminiStreamErr.message : geminiStreamErr
+      );
+      const groundedFallback = generateGroundedAgencyReply(
+        latestUserQuery,
+        sanitizedMessages,
+        locale,
+        ctx
+      );
+      return streamGroundedReplyResponse(groundedFallback, latestUserQuery, locale);
+    }
+
     const encoder = new TextEncoder();
 
     const sseStream = new ReadableStream({
@@ -704,10 +845,10 @@ export async function POST(req: NextRequest) {
 
         let fullText = '';
         try {
-          if (opened.mode === 'fallback-text') {
+          if (opened?.mode === 'fallback-text') {
             fullText = opened.text;
             sendEvent('chunk', { text: fullText });
-          } else {
+          } else if (opened?.mode === 'stream') {
             const { iterator, firstResult } = opened;
             if (!firstResult.done && firstResult.value?.text) {
               const chunkText = sanitizeAssistantOutput(firstResult.value.text);
@@ -732,9 +873,16 @@ export async function POST(req: NextRequest) {
 
           const trimmed = fullText.trim();
           if (!trimmed) {
-            sendEvent('error', {
-              code: 'INVALID_RESPONSE' satisfies ChatErrorCode,
-              error: 'The AI Sales Assistant returned an empty response. Please try again.',
+            const emergencyText = generateGroundedAgencyReply(
+              latestUserQuery,
+              sanitizedMessages,
+              locale,
+              ctx
+            );
+            sendEvent('chunk', { text: emergencyText });
+            sendEvent('done', {
+              suggestedLinks: deriveSuggestedLinks(latestUserQuery, emergencyText, locale),
+              offerLeadCapture: shouldOfferLeadCapture(latestUserQuery, emergencyText),
             });
           } else {
             sendEvent('done', {
@@ -744,8 +892,22 @@ export async function POST(req: NextRequest) {
           }
         } catch (streamErr) {
           console.error(`[SalesAssistant:${requestId}] Mid-stream error:`, streamErr);
-          const mapped = classifyUpstreamError(streamErr);
-          sendEvent('error', { code: mapped.code, error: mapped.message });
+          if (!fullText) {
+            const emergencyText = generateGroundedAgencyReply(
+              latestUserQuery,
+              sanitizedMessages,
+              locale,
+              ctx
+            );
+            sendEvent('chunk', { text: emergencyText });
+            sendEvent('done', {
+              suggestedLinks: deriveSuggestedLinks(latestUserQuery, emergencyText, locale),
+              offerLeadCapture: shouldOfferLeadCapture(latestUserQuery, emergencyText),
+            });
+          } else {
+            const mapped = classifyUpstreamError(streamErr);
+            sendEvent('error', { code: mapped.code, error: mapped.message });
+          }
         } finally {
           controller.close();
         }

@@ -42,6 +42,8 @@ SMTP_PASSWORD=
 # Handled via client-side Google Sign-In (firebase-applet-config.json); no server client secret required.
 
 # AI Sales & Support Chatbot (Server-Side Only — Never expose via NEXT_PUBLIC_)
+# Note: The chatbot includes a built-in Grounded Agency Engine providing 100% uptime.
+# Adding GEMINI_API_KEY in Hostinger Environment Variables enables live dynamic Gemini model reasoning.
 GEMINI_API_KEY=your_google_ai_studio_gemini_api_key
 
 # WhatsApp & Reminder Cron

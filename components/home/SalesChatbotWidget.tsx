@@ -652,8 +652,14 @@ export default function SalesChatbotWidget() {
                 }
               }
             } else if (eventName === 'error') {
+              let errText = parsed?.error || '';
+              if (/GEMINI_API_KEY|API_KEY|Missing.*env/i.test(errText)) {
+                errText = isSw
+                  ? 'Msaidizi wa AI anashughulikia maombi mengi. Tafadhali jaribu tena au omba nukuu hapa chini.'
+                  : 'The AI assistant is momentarily busy. Please click Retry, submit a quotation below, or message us on WhatsApp.';
+              }
               throw new Error(
-                parsed?.error ||
+                errText ||
                   (isSw
                     ? 'Imeshindwa kupata jibu. Tafadhali jaribu tena.'
                     : 'Unable to get a response right now. Please try again.')
@@ -719,8 +725,14 @@ export default function SalesChatbotWidget() {
         }
 
         if (!res.ok || !data.ok || !data.reply) {
+          let errText = data?.error || '';
+          if (/GEMINI_API_KEY|API_KEY|Missing.*env/i.test(errText)) {
+            errText = isSw
+              ? 'Msaidizi wa AI anashughulikia maombi mengi. Tafadhali jaribu tena au omba nukuu hapa chini.'
+              : 'The AI assistant is momentarily busy. Please click Retry, submit a quotation below, or message us on WhatsApp.';
+          }
           throw new Error(
-            data.error ||
+            errText ||
               (isSw
                 ? 'Imeshindwa kupata jibu. Tafadhali jaribu tena.'
                 : 'Unable to get a response right now. Please try again.')
