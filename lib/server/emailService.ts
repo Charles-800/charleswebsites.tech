@@ -28,6 +28,27 @@ export function getAdminNotificationEmail(): string {
   );
 }
 
+const STRICT_EMAIL_REGEX = /^[^\s@<>()[\],;:\\"]+@[^\s@<>()[\],;:\\"]+\.[^\s@<>()[\],;:\\"]{2,}$/;
+
+function sanitizeEmailHeader(value: string, maxLength = 320): string {
+  return String(value)
+    .replace(/[\r\n\t\0]+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
+
+function isValidEmailAddress(value: string): boolean {
+  return value.length <= 254 && STRICT_EMAIL_REGEX.test(value);
+}
+
+function parseSafeSmtpPort(raw?: string): number {
+  const parsed = Number(raw || '465');
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+    return 465;
+  }
+  return parsed;
+}
+
 export async function sendEmail({
   to,
   subject,
@@ -39,12 +60,29 @@ export async function sendEmail({
   html: string;
   replyTo?: string;
 }): Promise<EmailSendResult> {
-  const businessEmail = getBusinessEmail();
+  const safeTo = sanitizeEmailHeader(to, 254).toLowerCase();
+  if (!isValidEmailAddress(safeTo)) {
+    return {
+      sent: false,
+      provider: 'none',
+      error: 'Invalid recipient email address.',
+    };
+  }
+
+  const safeSubject = sanitizeEmailHeader(subject, 240) || 'Charles Websites Notification';
+  const businessEmail = sanitizeEmailHeader(getBusinessEmail(), 254).toLowerCase();
+  const rawReplyTo = replyTo ? sanitizeEmailHeader(replyTo, 254).toLowerCase() : '';
+  const safeReplyTo = rawReplyTo && isValidEmailAddress(rawReplyTo) ? rawReplyTo : businessEmail;
+
   const resendKey = process.env.RESEND_API_KEY?.trim();
 
   if (resendKey) {
     try {
-      const fromAddress = process.env.RESEND_FROM_EMAIL?.trim() || `Charles Websites <${businessEmail}>`;
+      const fromAddress =
+        sanitizeEmailHeader(
+          process.env.RESEND_FROM_EMAIL?.trim() || `Charles Websites <${businessEmail}>`,
+          254
+        );
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -53,10 +91,10 @@ export async function sendEmail({
         },
         body: JSON.stringify({
           from: fromAddress,
-          to: [to],
-          subject,
+          to: [safeTo],
+          subject: safeSubject,
           html,
-          reply_to: replyTo || businessEmail,
+          reply_to: safeReplyTo,
         }),
       });
       if (!response.ok) {
@@ -77,8 +115,11 @@ export async function sendEmail({
   const smtpPass = (process.env.SMTP_PASSWORD || process.env.SMTP_PASS)?.trim();
   if (smtpUser && smtpPass) {
     try {
-      const smtpHost = process.env.SMTP_HOST?.trim() || 'smtp.hostinger.com';
-      const smtpPort = Number(process.env.SMTP_PORT || '465');
+      const smtpHost = sanitizeEmailHeader(
+        process.env.SMTP_HOST?.trim() || 'smtp.hostinger.com',
+        253
+      );
+      const smtpPort = parseSafeSmtpPort(process.env.SMTP_PORT);
       const transporter = nodemailer.createTransport({
         host: smtpHost,
         port: smtpPort,
@@ -87,11 +128,14 @@ export async function sendEmail({
       });
 
       await transporter.sendMail({
-        from: `"Charles Websites" <${smtpUser}>`,
-        to,
-        replyTo: replyTo || businessEmail,
-        subject,
+        from: `"Charles Websites" <${sanitizeEmailHeader(smtpUser, 254)}>`,
+        to: safeTo,
+        replyTo: safeReplyTo,
+        subject: safeSubject,
         html,
+        attachDataUrls: false,
+        disableUrlAccess: true,
+        disableFileAccess: true,
       });
       return { sent: true, provider: 'smtp' };
     } catch (err) {

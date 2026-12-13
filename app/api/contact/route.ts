@@ -50,7 +50,7 @@ function normalizeWebhookUrl(raw?: string): string | null {
 export async function GET() {
   const webhookUrl = normalizeWebhookUrl(process.env.CONTACT_WEBHOOK_URL);
   const smtpConfigured = Boolean(
-    process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim()
+    process.env.SMTP_USER?.trim() && (process.env.SMTP_PASSWORD || process.env.SMTP_PASS)?.trim()
   );
   const resendConfigured = Boolean(process.env.RESEND_API_KEY?.trim());
 
@@ -192,13 +192,20 @@ export async function POST(req: NextRequest) {
     let emailDelivered = false;
     let forwardedToWebhook = false;
 
-    // 1. Direct SMTP delivery (e.g. Gmail App Password via smtp.gmail.com)
+    // 1. Direct SMTP delivery (e.g. Hostinger SMTP / Gmail App Password)
     const smtpUser = process.env.SMTP_USER?.trim();
-    const smtpPass = process.env.SMTP_PASS?.trim();
-    if (smtpUser && smtpPass) {
+    const smtpPass = (process.env.SMTP_PASSWORD || process.env.SMTP_PASS)?.trim();
+    if (smtpUser && smtpPass && EMAIL_REGEX.test(recipientEmail)) {
       try {
-        const smtpHost = process.env.SMTP_HOST?.trim() || 'smtp.gmail.com';
-        const smtpPort = Number(process.env.SMTP_PORT || '465');
+        const smtpHost = sanitizeSingleLine(
+          process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
+          253
+        );
+        const parsedPort = Number(process.env.SMTP_PORT || '465');
+        const smtpPort =
+          Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+            ? parsedPort
+            : 465;
         const transporter = nodemailer.createTransport({
           host: smtpHost,
           port: smtpPort,
@@ -210,16 +217,22 @@ export async function POST(req: NextRequest) {
         });
 
         await transporter.sendMail({
-          from: `"Charles Websites Inquiries" <${smtpUser}>`,
-          to: recipientEmail,
+          from: `"Charles Websites Inquiries" <${sanitizeSingleLine(smtpUser, 254)}>`,
+          to: sanitizeSingleLine(recipientEmail, 254),
           replyTo: email,
           subject: emailSubject,
           text: plainTextBody,
           html: htmlBody,
+          attachDataUrls: false,
+          disableUrlAccess: true,
+          disableFileAccess: true,
         });
         emailDelivered = true;
       } catch (err) {
-        console.error('SMTP email delivery failed:', err);
+        console.error(
+          'SMTP email delivery failed:',
+          err instanceof Error ? err.message : 'Unknown SMTP error'
+        );
       }
     }
 
