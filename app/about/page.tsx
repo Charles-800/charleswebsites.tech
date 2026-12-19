@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import AboutClient from '@/components/pages/AboutClient';
 import { getAllCertifications } from '@/lib/server/store';
 import { buildBreadcrumbSchema, buildWebPageSchema } from '@/lib/seo/schema';
-import { getSiteBaseUrl } from '@/lib/config/site';
+import { getCanonicalSiteUrl } from '@/lib/config/site';
 
 export const revalidate = 60;
 
-const baseUrl = getSiteBaseUrl();
+const baseUrl = getCanonicalSiteUrl();
 
 export const metadata: Metadata = {
   title: 'About Us — Web Developer & AI Agency',
@@ -21,7 +21,14 @@ export const metadata: Metadata = {
       'Custom web development, Android & iOS apps, practical AI engineering, and transparent KES solutions across Kenya and globally.',
     url: `${baseUrl}/about`,
     type: 'website',
-    images: ['/assets/aistudio/CHARLES_WEBSITES_91d4851c.png'],
+    images: [
+      {
+        url: '/assets/aistudio/CHARLES_WEBSITES_91d4851c.png',
+        width: 2000,
+        height: 2000,
+        alt: 'About Charles Websites — Web Developer & AI Agency Kenya',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',

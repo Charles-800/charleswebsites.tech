@@ -5,8 +5,12 @@ import AdminLoginClient from './AdminLoginClient';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Administrator Login — Charles Websites',
+  title: 'Administrator Login',
   description: 'Sign in to the private Charles Websites appointment and consultation management dashboard.',
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default async function AdminLoginPage({

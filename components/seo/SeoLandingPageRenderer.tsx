@@ -13,12 +13,16 @@ interface SeoLandingPageRendererProps {
 }
 
 export default function SeoLandingPageRenderer({ page }: SeoLandingPageRendererProps) {
+  const breadcrumbParent =
+    page.category === 'location'
+      ? { name: 'Kenya Locations', path: '/web-design-kenya' }
+      : page.category === 'industry'
+        ? { name: 'Industries', path: '/services' }
+        : { name: 'Services', path: '/services' };
+
   const breadcrumbSchema = buildBreadcrumbSchema([
     { name: 'Home', path: '/' },
-    {
-      name: page.category === 'industry' ? 'Industries' : 'Services',
-      path: page.category === 'industry' ? '/services' : '/services',
-    },
+    breadcrumbParent,
     { name: page.serviceType, path: page.path },
   ]);
 
@@ -33,6 +37,7 @@ export default function SeoLandingPageRenderer({ page }: SeoLandingPageRendererP
     serviceType: page.serviceType,
     description: page.seoDescription,
     path: page.path,
+    areaServedCity: page.cityName,
     offerings: page.sections.map((section) => ({
       name: section.title,
       description: section.description,

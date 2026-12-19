@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import ServicesPricingClient from '@/components/pages/ServicesPricingClient';
 import { TRANSLATIONS } from '@/lib/i18n/translations';
-import { getSiteBaseUrl } from '@/lib/config/site';
+import { getCanonicalSiteUrl } from '@/lib/config/site';
 import {
   buildBreadcrumbSchema,
   buildFaqSchema,
@@ -9,7 +9,7 @@ import {
   buildWebPageSchema,
 } from '@/lib/seo/schema';
 
-const baseUrl = getSiteBaseUrl();
+const baseUrl = getCanonicalSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Web Design, AI & SEO Services Kenya',
@@ -24,7 +24,14 @@ export const metadata: Metadata = {
       'Website Design, AI Engineering & Automation, Mobile Apps, Branding, SEO, and transparent KES website packages.',
     url: `${baseUrl}/services`,
     type: 'website',
-    images: ['/assets/aistudio/CHARLES_WEBSITES_91d4851c.png'],
+    images: [
+      {
+        url: '/assets/aistudio/CHARLES_WEBSITES_91d4851c.png',
+        width: 2000,
+        height: 2000,
+        alt: 'Web Design, AI & SEO Services Kenya — Charles Websites',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',

@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import ContactClient from '@/components/pages/ContactClient';
 import { buildBreadcrumbSchema, buildWebPageSchema } from '@/lib/seo/schema';
-import { getSiteBaseUrl } from '@/lib/config/site';
+import { getCanonicalSiteUrl } from '@/lib/config/site';
 
-const baseUrl = getSiteBaseUrl();
+const baseUrl = getCanonicalSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Contact Us — Request a Website Quote',
@@ -18,7 +18,14 @@ export const metadata: Metadata = {
       'Discuss your next website, online store, or AI automation project. Direct phone, WhatsApp, email, and project inquiry form.',
     url: `${baseUrl}/contact`,
     type: 'website',
-    images: ['/assets/aistudio/CHARLES_WEBSITES_91d4851c.png'],
+    images: [
+      {
+        url: '/assets/aistudio/CHARLES_WEBSITES_91d4851c.png',
+        width: 2000,
+        height: 2000,
+        alt: 'Contact Charles Websites — Request a Website Quote',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',

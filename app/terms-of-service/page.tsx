@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
-import { SITE_CONFIG, getSiteBaseUrl } from '@/lib/config/site';
+import { SITE_CONFIG, getCanonicalSiteUrl } from '@/lib/config/site';
 import { buildBreadcrumbSchema, buildWebPageSchema } from '@/lib/seo/schema';
 
-const baseUrl = getSiteBaseUrl();
+const baseUrl = getCanonicalSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Terms of Service',
@@ -19,6 +19,21 @@ export const metadata: Metadata = {
       'Transparent project scoping, ownership, and delivery terms for websites and digital solutions.',
     url: `${baseUrl}/terms-of-service`,
     type: 'website',
+    images: [
+      {
+        url: '/assets/aistudio/CHARLES_WEBSITES_91d4851c.png',
+        width: 2000,
+        height: 2000,
+        alt: 'Terms of Service — Charles Websites',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Terms of Service | Charles Websites',
+    description:
+      'Transparent project scoping, ownership, and delivery terms for websites and digital solutions.',
+    images: ['/assets/aistudio/CHARLES_WEBSITES_91d4851c.png'],
   },
 };
 

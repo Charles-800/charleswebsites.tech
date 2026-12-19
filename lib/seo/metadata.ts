@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import { getSiteBaseUrl } from '@/lib/config/site';
+import { getCanonicalSiteUrl } from '@/lib/config/site';
 import type { SeoLandingPageData } from '@/lib/data/seo-pages';
 
 export function buildLandingMetadata(page: SeoLandingPageData): Metadata {
-  const baseUrl = getSiteBaseUrl();
+  const baseUrl = getCanonicalSiteUrl();
   const fullUrl = `${baseUrl}${page.path}`;
   const fullWithTemplate = `${page.seoTitle} | Charles Websites`;
   const titleConfig: Metadata['title'] =
@@ -28,6 +28,8 @@ export function buildLandingMetadata(page: SeoLandingPageData): Metadata {
       images: [
         {
           url: '/assets/aistudio/CHARLES_WEBSITES_91d4851c.png',
+          width: 2000,
+          height: 2000,
           alt: `${page.serviceType} — Charles Websites`,
         },
       ],

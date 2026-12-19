@@ -100,3 +100,24 @@ export function getSiteBaseUrl(): string {
 
   return PRODUCTION_SITE_URL;
 }
+
+/**
+ * Returns the canonical public SEO origin (always https://charleswebsites.tech).
+ * Prevents preview, staging, or proxy hostnames from leaking into canonical URLs,
+ * robots.txt, sitemap.xml, or Schema.org structured data.
+ */
+export function getCanonicalSiteUrl(): string {
+  const configuredProdUrl = process.env.NEXT_PUBLIC_PRODUCTION_URL?.trim();
+  if (configuredProdUrl && configuredProdUrl.startsWith('https://')) {
+    try {
+      const host = new URL(configuredProdUrl).hostname.toLowerCase();
+      if (host === 'charleswebsites.tech') {
+        return configuredProdUrl.replace(/\/$/, '');
+      }
+    } catch {
+      // Fall back to canonical constant
+    }
+  }
+  return PRODUCTION_SITE_URL;
+}
+

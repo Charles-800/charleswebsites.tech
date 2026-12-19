@@ -15,6 +15,18 @@ const nextConfig: NextConfig = {
         destination: 'https://charleswebsites.tech/:path*',
         permanent: true,
       },
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'charleswebsites.com' }],
+        destination: 'https://charleswebsites.tech/:path*',
+        permanent: true,
+      },
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'www.charleswebsites.com' }],
+        destination: 'https://charleswebsites.tech/:path*',
+        permanent: true,
+      },
     ];
   },
   eslint: {
@@ -96,6 +108,15 @@ const nextConfig: NextConfig = {
       },
       {
         source: '/assets/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
+      {
+        source: '/fonts/:path*',
         headers: [
           {
             key: 'Cache-Control',

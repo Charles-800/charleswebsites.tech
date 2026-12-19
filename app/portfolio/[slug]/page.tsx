@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PORTFOLIO_PROJECTS, getPortfolioProjectBySlug } from '@/lib/data/projects';
-import { getSiteBaseUrl } from '@/lib/config/site';
+import { getCanonicalSiteUrl } from '@/lib/config/site';
 import {
   buildBreadcrumbSchema,
   buildCreativeWorkSchema,
@@ -23,10 +23,14 @@ export async function generateMetadata({
   if (!project) {
     return {
       title: 'Project Not Found',
+      robots: {
+        index: false,
+        follow: false,
+      },
     };
   }
 
-  const baseUrl = getSiteBaseUrl();
+  const baseUrl = getCanonicalSiteUrl();
   const pageTitle = `${project.name} Case Study`;
   const description = project.en.shortDescription;
 

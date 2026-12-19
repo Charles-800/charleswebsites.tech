@@ -1,4 +1,4 @@
-import { SITE_CONFIG, getSiteBaseUrl } from '@/lib/config/site';
+import { SITE_CONFIG, getCanonicalSiteUrl } from '@/lib/config/site';
 import type { PortfolioProject } from '@/lib/data/projects';
 
 export interface BreadcrumbItem {
@@ -12,7 +12,7 @@ export interface FaqSchemaItem {
 }
 
 export function buildOrganizationAndServiceSchema() {
-  const baseUrl = getSiteBaseUrl();
+  const baseUrl = getCanonicalSiteUrl();
   const sameAs = [
     ...SITE_CONFIG.socials.map((s) => s.href),
     ...(SITE_CONFIG.gbpUrl ? [SITE_CONFIG.gbpUrl] : []),
@@ -66,13 +66,15 @@ export function buildOrganizationAndServiceSchema() {
 }
 
 export function buildWebSiteSchema() {
-  const baseUrl = getSiteBaseUrl();
+  const baseUrl = getCanonicalSiteUrl();
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     '@id': `${baseUrl}/#website`,
     name: SITE_CONFIG.name,
     url: baseUrl,
+    description:
+      'Professional website design, e-commerce development, AI chatbots, custom software, graphic design, and SEO services across Kenya.',
     inLanguage: ['en', 'sw'],
     publisher: {
       '@id': `${baseUrl}/#organization`,
@@ -81,7 +83,7 @@ export function buildWebSiteSchema() {
 }
 
 export function buildBreadcrumbSchema(items: BreadcrumbItem[]) {
-  const baseUrl = getSiteBaseUrl();
+  const baseUrl = getCanonicalSiteUrl();
   return {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -105,7 +107,7 @@ export function buildWebPageSchema({
   description: string;
   path: string;
 }) {
-  const baseUrl = getSiteBaseUrl();
+  const baseUrl = getCanonicalSiteUrl();
   const pageUrl = `${baseUrl}${path === '/' ? '' : path}`;
   return {
     '@context': 'https://schema.org',
@@ -129,14 +131,30 @@ export function buildServiceSchema({
   description,
   path,
   offerings,
+  areaServedCity,
 }: {
   name: string;
   serviceType: string;
   description: string;
   path: string;
   offerings: Array<{ name: string; description?: string }>;
+  areaServedCity?: string;
 }) {
-  const baseUrl = getSiteBaseUrl();
+  const baseUrl = getCanonicalSiteUrl();
+  const areaServed = areaServedCity
+    ? [
+        { '@type': areaServedCity === 'Nanyuki' ? 'Place' : 'City', name: areaServedCity },
+        { '@type': 'Country', name: 'Kenya' },
+      ]
+    : [
+        { '@type': 'Country', name: 'Kenya' },
+        { '@type': 'City', name: 'Nairobi' },
+        { '@type': 'City', name: 'Mombasa' },
+        { '@type': 'Place', name: 'Nanyuki' },
+        { '@type': 'City', name: 'Kisumu' },
+        { '@type': 'City', name: 'Nakuru' },
+      ];
+
   return {
     '@context': 'https://schema.org',
     '@type': 'Service',
@@ -147,14 +165,7 @@ export function buildServiceSchema({
     provider: {
       '@id': `${baseUrl}/#organization`,
     },
-    areaServed: [
-      { '@type': 'Country', name: 'Kenya' },
-      { '@type': 'City', name: 'Nairobi' },
-      { '@type': 'City', name: 'Mombasa' },
-      { '@type': 'Place', name: 'Nanyuki' },
-      { '@type': 'City', name: 'Kisumu' },
-      { '@type': 'City', name: 'Nakuru' },
-    ],
+    areaServed,
     hasOfferCatalog: {
       '@type': 'OfferCatalog',
       name,
@@ -186,7 +197,7 @@ export function buildFaqSchema(faqs: FaqSchemaItem[]) {
 }
 
 export function buildCreativeWorkSchema(project: PortfolioProject) {
-  const baseUrl = getSiteBaseUrl();
+  const baseUrl = getCanonicalSiteUrl();
   return {
     '@context': 'https://schema.org',
     '@type': 'CreativeWork',

@@ -35,8 +35,18 @@ export default function ServiceLandingView({ page }: ServiceLandingViewProps) {
     `Hello Charles Websites, I would like to inquire about ${page.serviceType}.`
   );
 
-  const breadcrumbRootLabel = page.category === 'industry' ? 'Industries' : 'Services';
-  const breadcrumbRootHref = page.category === 'industry' ? '/#industries' : '/services';
+  const breadcrumbRootLabel =
+    page.category === 'location'
+      ? 'Kenya Locations'
+      : page.category === 'industry'
+        ? 'Industries'
+        : 'Services';
+  const breadcrumbRootHref =
+    page.category === 'location'
+      ? '/web-design-kenya'
+      : page.category === 'industry'
+        ? '/#industries'
+        : '/services';
 
   return (
     <div className="bg-white">
@@ -163,7 +173,9 @@ export default function ServiceLandingView({ page }: ServiceLandingViewProps) {
                   KENYA & REMOTE COVERAGE
                 </p>
                 <h3 className="card-title-scale inline-block font-[family-name:var(--font-jakarta)] text-xl font-extrabold text-white">
-                  Built for Nairobi, Mombasa, Nanyuki, Kisumu, Nakuru & Worldwide
+                  {page.cityName
+                    ? `Dedicated ${page.cityName} Delivery & Nationwide Kenya Support`
+                    : 'Built for Nairobi, Mombasa, Nanyuki, Kisumu, Nakuru & Worldwide'}
                 </h3>
                 <p className="card-desc-enhance text-sm leading-relaxed text-[#A1A1AA]">
                   Every project includes transparent KES or international scoping, responsive mobile testing, direct WhatsApp/email collaboration, and clean ownership of your domain and website code.
@@ -344,7 +356,9 @@ export default function ServiceLandingView({ page }: ServiceLandingViewProps) {
         />
         <RevealBlock className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="mx-auto max-w-2xl font-[family-name:var(--font-jakarta)] text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            Ready to Launch Your {page.serviceType} Project?
+            {page.cityName
+              ? `Ready to Grow Your ${page.cityName} Business Online?`
+              : `Ready to Launch Your ${page.serviceType} Project?`}
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-base text-[#A1A1AA]">
             Speak directly with Charles Websites by phone ({SITE_CONFIG.phoneDisplay}), WhatsApp, or our project inquiry form.

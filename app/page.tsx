@@ -2,31 +2,33 @@ import type { Metadata } from 'next';
 import { getAllBlogArticles, getAllCertifications } from '@/lib/server/store';
 import HomeClient from '@/components/home/HomeClient';
 import { buildFaqSchema, buildWebPageSchema } from '@/lib/seo/schema';
-import { getSiteBaseUrl } from '@/lib/config/site';
+import { getCanonicalSiteUrl } from '@/lib/config/site';
 import { TRANSLATIONS } from '@/lib/i18n/translations';
 
 export const revalidate = 60;
 
-const siteBaseUrl = getSiteBaseUrl();
+const siteBaseUrl = getCanonicalSiteUrl();
 
 export const metadata: Metadata = {
   title: {
     absolute: 'Website Design & Web Development Kenya | Charles Websites',
   },
   description:
-    'Custom website design, web development, e-commerce M-Pesa stores, AI chatbots, graphic branding, and SEO in Kenya starting at KES 39,890.',
+    'Website designers in Kenya building fast corporate sites, M-Pesa e-commerce, AI chatbots, and SEO across Mombasa, Nairobi, Kisumu, Nakuru, and Nanyuki.',
   alternates: {
     canonical: '/',
   },
   openGraph: {
     title: 'Website Design & Web Development Kenya | Charles Websites',
     description:
-      'Custom business websites, AI chatbots, e-commerce stores, and technical SEO serving Nairobi, Mombasa, Nanyuki, Kisumu, Nakuru, and worldwide.',
+      'Custom business websites, AI chatbots, e-commerce stores, and technical SEO serving Mombasa, Nairobi, Kisumu, Nakuru, Nanyuki, and worldwide.',
     url: siteBaseUrl,
     type: 'website',
     images: [
       {
         url: '/assets/aistudio/CHARLES_WEBSITES_91d4851c.png',
+        width: 2000,
+        height: 2000,
         alt: 'Charles Websites — Website Design & Web Development Kenya',
       },
     ],

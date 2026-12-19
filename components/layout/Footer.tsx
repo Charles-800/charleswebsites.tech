@@ -21,7 +21,7 @@ export default function Footer() {
             <Link href="/" className="group inline-flex items-center gap-4 whitespace-nowrap">
               <Image
                 src="/assets/aistudio/CHARLES_WEBSITES_91d4851c.png"
-                alt="Charles Websites AI Logo"
+                alt="Charles Websites — Web Design & AI Agency Logo"
                 width={96}
                 height={96}
                 referrerPolicy="no-referrer"
@@ -95,18 +95,18 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/appointment-status" className="inline-block transition-all duration-200 hover:translate-x-1 hover:text-[#8B5CF6]">
+                <Link href="/appointment-status" rel="nofollow" className="inline-block transition-all duration-200 hover:translate-x-1 hover:text-[#8B5CF6]">
                   Appointment Status
                 </Link>
               </li>
               <li>
-                <Link href="/client-portal" className="inline-flex items-center gap-1.5 font-semibold text-white transition-all duration-200 hover:translate-x-1 hover:text-[#8B5CF6]">
+                <Link href="/client-portal" rel="nofollow" className="inline-flex items-center gap-1.5 font-semibold text-white transition-all duration-200 hover:translate-x-1 hover:text-[#8B5CF6]">
                   <FolderKanban className="h-3.5 w-3.5 text-[#8B5CF6]" />
                   <span>Client Portal</span>
                 </Link>
               </li>
               <li>
-                <Link href="/admin" className="inline-flex items-center gap-1.5 font-semibold text-[#C4A5FF] transition-all duration-200 hover:translate-x-1 hover:text-white">
+                <Link href="/admin" rel="nofollow" className="inline-flex items-center gap-1.5 font-semibold text-[#C4A5FF] transition-all duration-200 hover:translate-x-1 hover:text-white">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   <span>{t.nav.adminPortal}</span>
                 </Link>
@@ -249,15 +249,36 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-8 text-xs text-[#A1A1AA] sm:flex-row sm:items-center">
+        <div className="mt-10 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-6 text-xs text-[#A1A1AA]">
+          <span className="font-bold uppercase tracking-wider text-white/80">
+            Kenya Locations:
+          </span>
+          <Link href="/web-design-mombasa" className="hover:text-[#8B5CF6] transition-colors">
+            Website Design Mombasa
+          </Link>
+          <Link href="/web-design-nairobi" className="hover:text-[#8B5CF6] transition-colors">
+            Website Design Nairobi
+          </Link>
+          <Link href="/web-design-kisumu" className="hover:text-[#8B5CF6] transition-colors">
+            Website Design Kisumu
+          </Link>
+          <Link href="/web-design-nakuru" className="hover:text-[#8B5CF6] transition-colors">
+            Website Design Nakuru
+          </Link>
+          <Link href="/web-design-nanyuki" className="hover:text-[#8B5CF6] transition-colors">
+            Website Design Nanyuki
+          </Link>
+        </div>
+
+        <div className="mt-6 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-6 text-xs text-[#A1A1AA] sm:flex-row sm:items-center">
           <p>
             © {currentYear} {SITE_CONFIG.name} — {SITE_CONFIG.title}. {t.footer.rightsReserved}
           </p>
           <div className="flex flex-wrap items-center gap-4">
-            <Link href="/client-portal" className="font-semibold text-white hover:text-[#8B5CF6] transition-colors">
+            <Link href="/client-portal" rel="nofollow" className="font-semibold text-white hover:text-[#8B5CF6] transition-colors">
               Client Portal
             </Link>
-            <Link href="/admin" className="font-semibold text-[#C4A5FF] hover:text-white transition-colors">
+            <Link href="/admin" rel="nofollow" className="font-semibold text-[#C4A5FF] hover:text-white transition-colors">
               Admin Portal
             </Link>
             <Link href="/privacy-policy" className="hover:text-[#8B5CF6] transition-colors">

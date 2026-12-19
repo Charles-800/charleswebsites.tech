@@ -3,8 +3,12 @@ import AdminForgotPasswordClient from './AdminForgotPasswordClient';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Recover Password — Charles Websites Admin',
+  title: 'Recover Password',
   description: 'Reset your administrator password using single-use email verification.',
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default async function AdminForgotPasswordPage({

@@ -185,7 +185,7 @@ export default function HomeClient({
             alt="Coding and Software Engineering Background"
             fill
             priority
-            quality={90}
+            quality={75}
             sizes="100vw"
             className="object-cover object-center opacity-65 scale-105"
           />
@@ -716,6 +716,42 @@ export default function HomeClient({
           <RevealBlock delay={0.08} className="mt-8">
             <FaqAccordionList items={t.servicesPage.faqs.slice(0, 6)} defaultOpenIndex={0} />
           </RevealBlock>
+        </div>
+      </section>
+
+      {/* SECTION 9.5: KENYA SERVICE LOCATIONS */}
+      <section aria-label="Kenya Service Locations" className="border-t border-[#E8E8EC] bg-[#F7F7F9] py-12">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#7137D8]">
+                {locale === 'sw' ? 'HUDUMA KOTE KENYA' : 'SERVING BUSINESSES ACROSS KENYA'}
+              </p>
+              <h2 className="font-[family-name:var(--font-jakarta)] text-xl font-extrabold tracking-tight text-[#151515] sm:text-2xl">
+                {locale === 'sw'
+                  ? 'Ubunifu wa Tovuti katika Miji Mikuu'
+                  : 'Local Web Design & AI Support by City'}
+              </h2>
+            </div>
+            <nav aria-label="Kenya city web design pages" className="flex flex-wrap gap-2.5">
+              {[
+                { label: 'Mombasa', href: '/web-design-mombasa' },
+                { label: 'Nairobi', href: '/web-design-nairobi' },
+                { label: 'Kisumu', href: '/web-design-kisumu' },
+                { label: 'Nakuru', href: '/web-design-nakuru' },
+                { label: 'Nanyuki', href: '/web-design-nanyuki' },
+              ].map((city) => (
+                <Link
+                  key={city.href}
+                  href={city.href}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E8EC] bg-white px-4 py-2.5 text-sm font-bold text-[#151515] transition-all hover:border-[#7137D8] hover:text-[#7137D8]"
+                >
+                  <span>{locale === 'sw' ? `Tovuti ${city.label}` : city.label}</span>
+                  <ArrowRight className="h-3.5 w-3.5 text-[#E5092F]" />
+                </Link>
+              ))}
+            </nav>
+          </div>
         </div>
       </section>
 

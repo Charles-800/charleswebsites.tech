@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import PortfolioClient from '@/components/pages/PortfolioClient';
 import { buildBreadcrumbSchema, buildWebPageSchema } from '@/lib/seo/schema';
-import { getSiteBaseUrl } from '@/lib/config/site';
+import { getCanonicalSiteUrl } from '@/lib/config/site';
 
-const baseUrl = getSiteBaseUrl();
+const baseUrl = getCanonicalSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Client Website Portfolio & Case Studies',
@@ -18,7 +18,14 @@ export const metadata: Metadata = {
       'Verified corporate, e-commerce, healthcare, auctioneering, and legal website projects built by Charles Websites.',
     url: `${baseUrl}/portfolio`,
     type: 'website',
-    images: ['/assets/aistudio/CHARLES_WEBSITES_91d4851c.png'],
+    images: [
+      {
+        url: '/assets/aistudio/CHARLES_WEBSITES_91d4851c.png',
+        width: 2000,
+        height: 2000,
+        alt: 'Client Website Portfolio & Case Studies — Charles Websites',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',

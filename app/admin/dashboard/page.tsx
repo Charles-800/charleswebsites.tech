@@ -24,8 +24,13 @@ import type { DashboardTab } from './types';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Admin Dashboard — Charles Websites',
+  title: 'Admin Dashboard',
   description: 'Private administrator portal for Charles Websites appointment and schedule management.',
+  robots: {
+    index: false,
+    follow: false,
+    nocache: true,
+  },
 };
 
 const VALID_TABS: DashboardTab[] = [

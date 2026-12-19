@@ -13,9 +13,11 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       {
         src: '/assets/aistudio/CHARLES_WEBSITES_91d4851c.png',
-        sizes: '512x512',
+        sizes: '2000x2000',
         type: 'image/png',
+        purpose: 'any',
       },
     ],
   };
 }
+

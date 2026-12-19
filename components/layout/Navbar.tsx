@@ -82,7 +82,7 @@ export default function Navbar() {
         >
           <Image
             src="/assets/aistudio/CHARLES_WEBSITES_91d4851c.png"
-            alt="Charles Websites AI Logo"
+            alt="Charles Websites — Web Design & AI Agency Logo"
             width={72}
             height={72}
             priority
@@ -165,6 +165,7 @@ export default function Navbar() {
 
           <Link
             href="/client-portal"
+            rel="nofollow"
             prefetch={true}
             onClick={() => {
               setMobileOpen(false);
@@ -182,6 +183,7 @@ export default function Navbar() {
 
           <Link
             href="/admin"
+            rel="nofollow"
             prefetch={true}
             onClick={() => {
               setMobileOpen(false);
@@ -228,6 +230,7 @@ export default function Navbar() {
         <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 shrink-0">
           <Link
             href="/client-portal"
+            rel="nofollow"
             prefetch={true}
             onClick={() => {
               setMobileOpen(false);
@@ -241,6 +244,7 @@ export default function Navbar() {
           </Link>
           <Link
             href="/admin"
+            rel="nofollow"
             prefetch={true}
             onClick={() => {
               setMobileOpen(false);
@@ -367,6 +371,7 @@ export default function Navbar() {
           <div className="mt-5 grid grid-cols-1 gap-3 border-t border-[#E8E8EC] pt-5 sm:grid-cols-2">
             <Link
               href="/client-portal"
+              rel="nofollow"
               prefetch={true}
               onClick={() => {
                 setMobileOpen(false);
@@ -379,6 +384,7 @@ export default function Navbar() {
             </Link>
             <Link
               href="/admin"
+              rel="nofollow"
               prefetch={true}
               onClick={() => {
                 setMobileOpen(false);
@@ -403,6 +409,7 @@ export default function Navbar() {
             </Link>
             <Link
               href="/appointment-status"
+              rel="nofollow"
               prefetch={true}
               onClick={() => {
                 setMobileOpen(false);

@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { getAllBlogArticles } from '@/lib/server/store';
 import BlogListClient from '@/components/pages/BlogListClient';
 import { buildBreadcrumbSchema, buildWebPageSchema } from '@/lib/seo/schema';
-import { getSiteBaseUrl } from '@/lib/config/site';
+import { getCanonicalSiteUrl } from '@/lib/config/site';
 
 export const revalidate = 60;
 
-const baseUrl = getSiteBaseUrl();
+const baseUrl = getCanonicalSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Web Design, AI & SEO Insights Blog',
@@ -21,7 +21,14 @@ export const metadata: Metadata = {
       'Actionable guides on building fast business websites, M-Pesa integrations, AI chatbots, and technical SEO in Kenya.',
     url: `${baseUrl}/blog`,
     type: 'website',
-    images: ['/assets/aistudio/CHARLES_WEBSITES_91d4851c.png'],
+    images: [
+      {
+        url: '/assets/aistudio/CHARLES_WEBSITES_91d4851c.png',
+        width: 2000,
+        height: 2000,
+        alt: 'Web Design, AI & SEO Insights Blog — Charles Websites',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',

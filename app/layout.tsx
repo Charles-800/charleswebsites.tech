@@ -7,7 +7,7 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import FloatingContact from '@/components/layout/FloatingContact';
 import { MotionProvider } from '@/components/ui/MotionPrimitives';
-import { getSiteBaseUrl } from '@/lib/config/site';
+import { getCanonicalSiteUrl } from '@/lib/config/site';
 import {
   buildOrganizationAndServiceSchema,
   buildWebSiteSchema,
@@ -37,7 +37,7 @@ const jetbrainsMono = localFont({
   display: 'swap',
 });
 
-const siteBaseUrl = getSiteBaseUrl();
+const siteBaseUrl = getCanonicalSiteUrl();
 const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
 const bingVerification =
   process.env.NEXT_PUBLIC_BING_VERIFICATION?.trim() || '70FAF451D53FE356E7829A6C438890AD';
@@ -77,7 +77,9 @@ export const metadata: Metadata = {
     images: [
       {
         url: '/assets/aistudio/CHARLES_WEBSITES_91d4851c.png',
-        alt: 'Charles Websites AI Logo',
+        width: 2000,
+        height: 2000,
+        alt: 'Charles Websites — Web Design & AI Agency Logo',
       },
     ],
   },

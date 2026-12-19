@@ -4,8 +4,12 @@ import AdminRegisterClient from './AdminRegisterClient';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Administrator Setup — Charles Websites',
+  title: 'Administrator Setup',
   description: 'One-time secure administrator account registration for Charles Websites.',
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default async function AdminRegisterPage() {

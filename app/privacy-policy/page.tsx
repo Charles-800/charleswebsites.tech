@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
-import { SITE_CONFIG, getSiteBaseUrl } from '@/lib/config/site';
+import { SITE_CONFIG, getCanonicalSiteUrl } from '@/lib/config/site';
 import { buildBreadcrumbSchema, buildWebPageSchema } from '@/lib/seo/schema';
 
-const baseUrl = getSiteBaseUrl();
+const baseUrl = getCanonicalSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
@@ -19,6 +19,21 @@ export const metadata: Metadata = {
       'Data handling, inquiry confidentiality, and security practices at Charles Websites.',
     url: `${baseUrl}/privacy-policy`,
     type: 'website',
+    images: [
+      {
+        url: '/assets/aistudio/CHARLES_WEBSITES_91d4851c.png',
+        width: 2000,
+        height: 2000,
+        alt: 'Privacy Policy — Charles Websites',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Privacy Policy | Charles Websites',
+    description:
+      'Data handling, inquiry confidentiality, and security practices at Charles Websites.',
+    images: ['/assets/aistudio/CHARLES_WEBSITES_91d4851c.png'],
   },
 };
 

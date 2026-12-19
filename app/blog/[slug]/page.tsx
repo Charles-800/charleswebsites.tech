@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getAllBlogArticles, getBlogArticleBySlug } from '@/lib/server/store';
-import { SITE_CONFIG, getSiteBaseUrl } from '@/lib/config/site';
+import { SITE_CONFIG, getCanonicalSiteUrl } from '@/lib/config/site';
 import { buildBreadcrumbSchema } from '@/lib/seo/schema';
 import BlogPostClient from '@/components/pages/BlogPostClient';
 
@@ -17,10 +17,14 @@ export async function generateMetadata({
   if (!article) {
     return {
       title: 'Article Not Found',
+      robots: {
+        index: false,
+        follow: false,
+      },
     };
   }
 
-  const baseUrl = getSiteBaseUrl();
+  const baseUrl = getCanonicalSiteUrl();
   const titleConfig: Metadata['title'] =
     article.en.title.length > 44 ? { absolute: article.en.title } : article.en.title;
 
@@ -68,7 +72,7 @@ export default async function BlogArticlePage({
     .filter((item) => item.slug !== article.slug)
     .slice(0, 3);
 
-  const baseUrl = getSiteBaseUrl();
+  const baseUrl = getCanonicalSiteUrl();
   const articleSchema = {
     '@context': 'https://schema.org',
     '@type': 'Article',
@@ -76,9 +80,12 @@ export default async function BlogArticlePage({
     description: article.en.excerpt,
     image: `${baseUrl}${article.featuredImage}`,
     datePublished: article.publishedAt,
+    dateModified: article.publishedAt,
+    inLanguage: 'en',
     author: {
       '@type': 'Organization',
       name: SITE_CONFIG.name,
+      url: baseUrl,
     },
     publisher: {
       '@type': 'Organization',

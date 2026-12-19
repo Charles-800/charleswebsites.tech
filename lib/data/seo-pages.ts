@@ -18,7 +18,8 @@ export interface SeoLandingRelatedLink {
 export interface SeoLandingPageData {
   slug: string;
   path: string;
-  category: 'service' | 'industry';
+  category: 'service' | 'industry' | 'location';
+  cityName?: string;
   seoTitle: string;
   seoDescription: string;
   kicker: string;
@@ -962,9 +963,528 @@ export const INDUSTRY_SOLUTION_PAGES: Record<string, SeoLandingPageData> = {
   },
 };
 
+export const LOCATION_LANDING_PAGES: Record<string, SeoLandingPageData> = {
+  'web-design-mombasa': {
+    slug: 'web-design-mombasa',
+    path: '/web-design-mombasa',
+    category: 'location',
+    cityName: 'Mombasa',
+    seoTitle: 'Website Design Mombasa — Web & AI Agency',
+    seoDescription:
+      'Professional website design in Mombasa for coastal hotels, logistics firms, clinics, and SMEs. Mobile-first websites, M-Pesa stores, AI chatbots, and SEO from KES 39,890.',
+    kicker: 'WEBSITE DESIGN & WEB DEVELOPMENT · MOMBASA',
+    h1: 'Website Design & Web Development in Mombasa',
+    intro:
+      'Charles Websites builds fast, mobile-friendly websites, booking platforms, e-commerce stores, and AI customer support tools for businesses across Mombasa Island, Nyali, Bamburi, Shanzu, Changamwe, and the wider Coast region including Diani and Kilifi.',
+    serviceType: 'Website Design Mombasa',
+    startingPriceNote: 'Starter websites from KES 39,890 · Business + AI Chatbot from KES 52,660',
+    sections: [
+      {
+        title: 'Tourism, Hospitality & Coastal Booking Websites',
+        description:
+          'Travelers booking beach hotels, villas, boat tours, and safari transfers compare properties on their phones first. We build crisp, fast-loading hospitality websites that turn searches into direct WhatsApp and online reservations.',
+        bullets: [
+          'Direct room, villa, and excursion booking flows that reduce third-party commission reliance',
+          'Multilingual English and Kiswahili copy options for domestic and international coastal visitors',
+          'Optimized coastal photography galleries engineered to load quickly on mobile networks',
+          'Instant WhatsApp reservation buttons and automated AI inquiry assistants for 24/7 guest FAQs',
+        ],
+      },
+      {
+        title: 'Shipping, Logistics, Clearing & Healthcare Platforms',
+        description:
+          'Mombasa businesses operating around the Port, industrial corridors, and private medical facilities need credible, high-trust digital platforms with clear service directories and inquiry tracking.',
+        bullets: [
+          'Corporate websites for freight forwarding, clearing & forwarding, warehousing, and haulage companies',
+          'Clinic and hospital websites with department directories and appointment scheduling (see Kirk Hospital Mombasa)',
+          'E-commerce catalogs with M-Pesa STK Push and Paystack checkout for coastal retail and hardware suppliers',
+          'Technical SEO structured for Mombasa and Coast Region commercial search intent',
+        ],
+      },
+      {
+        title: 'Built for Mobile Speed & Reliable Local Support',
+        description:
+          'From initial discovery calls to post-launch updates, we collaborate directly via phone (0184648538), WhatsApp (+254184648538), and email with transparent KES pricing and full domain ownership.',
+        bullets: [
+          'Mobile-first layouts tested across Android smartphones, iPhones, and desktop monitors',
+          'HTTPS security headers, automated XML sitemap, robots.txt, and clean canonical URLs',
+          'Domain, email, hosting setup, and ongoing maintenance options without hidden lock-in',
+        ],
+      },
+    ],
+    deliverablesTitle: 'Included With Mombasa Web Design Projects',
+    deliverables: [
+      'Custom responsive design tailored to Mombasa & Coast audiences',
+      'Direct WhatsApp, click-to-call, and validated inquiry/booking forms',
+      'On-page SEO, local Mombasa metadata, and Schema.org structured data',
+      'Fast WebP/AVIF media handling and Core Web Vitals optimization',
+      'M-Pesa checkout or AI chatbot integration available on Business/Premium tiers',
+      'Post-launch handover and domain/code ownership',
+    ],
+    faqs: [
+      {
+        question: 'How much does a business website cost in Mombasa?',
+        answer:
+          'Our Starter 4-page website package starts at KES 39,890, the Business package (4–7 pages with AI chatbot and SEO setup) is KES 52,660, and custom hospitality booking or e-commerce platforms are quoted based on exact requirements.',
+      },
+      {
+        question: 'Have you built websites for organizations in Mombasa?',
+        answer:
+          'Yes. You can inspect Kirk Hospital Mombasa in our portfolio alongside healthcare, legal, automotive, and corporate websites built for Kenyan businesses.',
+      },
+      {
+        question: 'Can you build a hotel or villa booking site for Nyali, Bamburi, or Diani?',
+        answer:
+          'Yes. We design mobile-first hospitality sites featuring room showcases, availability or booking inquiry forms, WhatsApp reservation triggers, and multilingual English/Kiswahili support.',
+      },
+      {
+        question: 'How do we collaborate on a Mombasa website project?',
+        answer:
+          'Everything is streamlined via discovery calls, WhatsApp (+254184648538), live staging previews, and structured milestone approvals so you review real progress before launch.',
+      },
+    ],
+    relatedProjectSlugs: ['kirk-hospital-mombasa', 'lenanns-healthcare', 'nyati-autospares'],
+    relatedLinks: [
+      {
+        label: 'Hospital & Clinic Websites',
+        href: '/solutions/healthcare-websites',
+        description: 'Patient-focused websites with department info and booking flows.',
+      },
+      {
+        label: 'Website Design Nairobi',
+        href: '/web-design-nairobi',
+        description: 'Corporate, legal, SaaS, and e-commerce web development in Nairobi.',
+      },
+      {
+        label: 'E-Commerce & M-Pesa Stores',
+        href: '/ecommerce-website-development',
+        description: 'Launch an online shop with M-Pesa STK Push and order management.',
+      },
+      {
+        label: 'Compare KES Packages',
+        href: '/pricing',
+        description: 'Transparent Starter, Business, and Premium website packages.',
+      },
+    ],
+  },
+  'web-design-nairobi': {
+    slug: 'web-design-nairobi',
+    path: '/web-design-nairobi',
+    category: 'location',
+    cityName: 'Nairobi',
+    seoTitle: 'Website Design Nairobi — Corporate & AI Web Agency',
+    seoDescription:
+      'Custom website design in Nairobi for law firms, corporates, startups, and retailers. Fast Next.js websites, M-Pesa e-commerce, AI chatbots, and SEO from KES 39,890.',
+    kicker: 'WEBSITE DESIGN & WEB DEVELOPMENT · NAIROBI',
+    h1: 'Website Design & Web Development in Nairobi',
+    intro:
+      'In a competitive Nairobi market spanning the CBD, Westlands, Upper Hill, Kilimani, Karen, and Industrial Area, your website has seconds to establish authority and convert visitors. Charles Websites engineers fast corporate sites, legal portals, e-commerce platforms, and AI automation built to rank and perform.',
+    serviceType: 'Website Design Nairobi',
+    startingPriceNote: 'Starter websites from KES 39,890 · Business + AI Chatbot from KES 52,660',
+    sections: [
+      {
+        title: 'Corporate, Law Firm & Financial Authority Websites',
+        description:
+          'We partner with Nairobi professional service firms, B2B organizations, and executive consultancies to replace slow, dated brochure sites with modern web platforms that reflect institutional credibility.',
+        bullets: [
+          'Advocates and law firm websites showcasing practice areas, partner profiles, and secure inquiry flows',
+          'B2B corporate portals for engineering, logistics, real estate, and consulting firms in Upper Hill & Westlands',
+          'Clean Next.js architecture engineered for high Google crawlability, strong security headers, and low latency',
+          'Structured JSON-LD schema linking your services, FAQs, and official contact channels cleanly',
+        ],
+      },
+      {
+        title: 'E-Commerce, M-Pesa Checkout & AI Customer Support',
+        description:
+          'Nairobi shoppers expect instant mobile checkout and immediate answers—even after office hours. We integrate Safaricom M-Pesa Daraja STK Push, Paystack, and grounded AI chatbots directly into your website.',
+        bullets: [
+          'Online stores for Nairobi retail brands, auto-spares suppliers, fashion labels, and B2B distributors',
+          'Automated AI chat and voice assistants answering pricing, location, and service FAQs around the clock',
+          'CRM-ready lead capture forwarding qualified inquiries to email and WhatsApp instantly',
+          'Custom web apps, dashboards, and internal booking/attendance workflows built to your exact process',
+        ],
+      },
+      {
+        title: 'Technical SEO & Core Web Vitals for Competitive Searches',
+        description:
+          'Ranking in Nairobi requires more than keywords—it demands disciplined technical architecture, clean canonicalization, optimized imagery, and authoritative service-specific content.',
+        bullets: [
+          'Logical H1–H3 heading hierarchy, internal linking clusters, and zero orphan pages',
+          'Mobile-first performance tuned for LCP, INP, and CLS stability',
+          'Website redesigns with strict 301 redirect mapping to preserve existing search equity',
+        ],
+      },
+    ],
+    deliverablesTitle: 'What Nairobi Businesses Receive',
+    deliverables: [
+      'Bespoke brand-aligned UI designed for conversion and executive credibility',
+      'Mobile-responsive Next.js build with hardened HTTP security headers',
+      'SEO metadata, canonical URLs, sitemap integration, and JSON-LD schema',
+      'Integrated contact forms, WhatsApp click-to-chat, and optional AI chatbot',
+      'Transparent KES pricing with written scope and milestone previews',
+      'Full client ownership of domain, content, and deployed codebase',
+    ],
+    faqs: [
+      {
+        question: 'How much does professional website design cost in Nairobi?',
+        answer:
+          'Charles Websites offers transparent packages: Starter 4-page business websites at KES 39,890, Business websites (4–7 pages with AI chatbot and SEO foundation) at KES 52,660, and custom Premium e-commerce or web software quoted to scope.',
+      },
+      {
+        question: 'Have you built websites for Nairobi law firms and corporates?',
+        answer:
+          'Yes. Our portfolio includes MMS Advocates, CM Advocates, Mohammed Muigai, JMK Advocates, Ruevan Limited, and Nyati AutoSpares—each tailored to its industry and audience.',
+      },
+      {
+        question: 'Can you integrate M-Pesa STK Push and an AI chatbot for my Nairobi store?',
+        answer:
+          'Yes. We integrate Safaricom M-Pesa Daraja and Paystack payment flows alongside grounded AI assistants that handle product FAQs, service inquiries, and lead capture.',
+      },
+      {
+        question: 'Do you handle website redesigns without losing Google rankings?',
+        answer:
+          'Yes. We audit existing URLs before redesigning and configure permanent 301 redirects, clean canonical tags, and improved metadata so search authority transfers smoothly.',
+      },
+    ],
+    relatedProjectSlugs: ['mms-advocates', 'nyati-autospares', 'ruevan-limited'],
+    relatedLinks: [
+      {
+        label: 'Law Firm Website Design',
+        href: '/solutions/law-firm-websites',
+        description: 'Explore digital platforms tailored for advocates and legal practices.',
+      },
+      {
+        label: 'AI Chatbot Development',
+        href: '/ai-solutions',
+        description: 'Automate support, FAQs, and lead qualification with AI.',
+      },
+      {
+        label: 'Website Design Mombasa',
+        href: '/web-design-mombasa',
+        description: 'Hospitality, logistics, and clinic web solutions on the Coast.',
+      },
+      {
+        label: 'Custom Software & Web Apps',
+        href: '/software-development',
+        description: 'Portals, booking systems, and tailored business software.',
+      },
+    ],
+  },
+  'web-design-kisumu': {
+    slug: 'web-design-kisumu',
+    path: '/web-design-kisumu',
+    category: 'location',
+    cityName: 'Kisumu',
+    seoTitle: 'Website Design Kisumu — Fast Business & NGO Sites',
+    seoDescription:
+      'Affordable, professional website design in Kisumu for SMEs, NGOs, clinics, schools, and agribusinesses. Mobile-first websites, M-Pesa stores, and SEO from KES 39,890.',
+    kicker: 'WEBSITE DESIGN & WEB DEVELOPMENT · KISUMU',
+    h1: 'Website Design & Web Development in Kisumu',
+    intro:
+      'Charles Websites helps businesses, NGOs, private hospitals, schools, and regional distributors across Kisumu CBD, Milimani, Kibos, Mamboleo, and the Lake Region build fast, trustworthy websites engineered to capture inquiries on mobile phones.',
+    serviceType: 'Website Design Kisumu',
+    startingPriceNote: 'Starter websites from KES 39,890 · Business + AI Chatbot from KES 52,660',
+    sections: [
+      {
+        title: 'SME, Agribusiness & Lake Region Trade Websites',
+        description:
+          'Whether you distribute farm inputs, operate wholesale supply lines, or run a growing retail business in Kisumu, a fast searchable website expands your reach beyond walk-in foot traffic.',
+        bullets: [
+          'Product and service catalog websites with instant WhatsApp quote requests',
+          'M-Pesa-enabled e-commerce stores for local delivery and regional shipping orders',
+          'Lightweight page architecture built to stay fast on varying mobile data speeds',
+          'Local SEO foundations structured for Kisumu and Western Kenya search visibility',
+        ],
+      },
+      {
+        title: 'NGO, Healthcare & Educational Institution Portals',
+        description:
+          'Donors, patients, and parents verify organizations online before engaging. We build accessible, clearly organized websites that publish programs, admissions info, and official contact channels cleanly.',
+        bullets: [
+          'NGO and community organization websites highlighting impact reports, partners, and programs',
+          'Clinic and hospital websites with service lists, visiting details, and appointment booking',
+          'School and college websites featuring intake calendars, curriculum details, and parent inquiry forms',
+          'Easy-to-update news, circulars, and blog sections for ongoing public communication',
+        ],
+      },
+      {
+        title: 'Graphic Branding, AI Support & Reliable Collaboration',
+        description:
+          'Combine web engineering with cohesive logo/brand identity and automated FAQ chat support—delivered remotely with clear staging links, phone calls (0184648538), and WhatsApp updates.',
+        bullets: [
+          'Logo design, company profiles, and social media visual systems matching your website',
+          'AI chatbot support handling repetitive fee, direction, and service inquiries 24/7',
+          'Full HTTPS security, XML sitemap, and Search Console readiness included',
+        ],
+      },
+    ],
+    deliverablesTitle: 'Deliverables for Kisumu Organizations',
+    deliverables: [
+      'Clean mobile-first design optimized for Android & iPhone visitors',
+      'Clear navigation for services, programs, admissions, or products',
+      'Working contact/inquiry forms plus WhatsApp and phone call buttons',
+      'SEO meta tags, Kisumu-focused schema, and sitemap inclusion',
+      'Transparent KES packages starting at KES 39,890',
+      'Training notes and full ownership of your domain and site files',
+    ],
+    faqs: [
+      {
+        question: 'Can you design a website for an NGO, school, or clinic in Kisumu?',
+        answer:
+          'Yes. We build accessible, well-structured institutional websites for schools, colleges, NGOs, hospitals, and private clinics with inquiry forms, program pages, and optional booking workflows.',
+      },
+      {
+        question: 'How long does it take to launch a business website in Kisumu?',
+        answer:
+          'Standard Starter and Business websites typically launch within 1 to 3 weeks once content and approvals are confirmed. Custom web applications and e-commerce stores follow a written milestone schedule.',
+      },
+      {
+        question: 'Do we need to travel to Nairobi to work with Charles Websites?',
+        answer:
+          'No. We serve Kisumu and the wider Lake Region directly via structured phone calls (0184648538), WhatsApp (+254184648538), video walkthroughs, and live preview links before launch.',
+      },
+      {
+        question: 'Will my Kisumu website support M-Pesa payments?',
+        answer:
+          'Yes. On our e-commerce and custom Premium tiers, we integrate M-Pesa Daraja STK Push and Paystack so customers across Western Kenya can pay online smoothly.',
+      },
+    ],
+    relatedProjectSlugs: ['lenanns-healthcare', 'makuri-auctioneers', 'ruevan-limited'],
+    relatedLinks: [
+      {
+        label: 'School & College Websites',
+        href: '/solutions/education-school-websites',
+        description: 'Admissions-ready websites for academic institutions in Kenya.',
+      },
+      {
+        label: 'Website Design Nakuru',
+        href: '/web-design-nakuru',
+        description: 'Digital platforms for Rift Valley agribusiness and hospitality.',
+      },
+      {
+        label: 'Graphic Design & Branding',
+        href: '/graphic-design',
+        description: 'Logos, company profiles, and consistent brand assets.',
+      },
+      {
+        label: 'Book a Free Consultation',
+        href: '/book-appointment',
+        description: 'Schedule a call to scope your Kisumu website project.',
+      },
+    ],
+  },
+  'web-design-nakuru': {
+    slug: 'web-design-nakuru',
+    path: '/web-design-nakuru',
+    category: 'location',
+    cityName: 'Nakuru',
+    seoTitle: 'Website Design Nakuru — SME, Agro & Hotel Websites',
+    seoDescription:
+      'Custom website design in Nakuru and Naivasha for agribusinesses, manufacturers, hotels, and SMEs. Fast mobile-first sites, M-Pesa stores, and SEO from KES 39,890.',
+    kicker: 'WEBSITE DESIGN & WEB DEVELOPMENT · NAKURU',
+    h1: 'Website Design & Web Development in Nakuru',
+    intro:
+      'Serving Nakuru City, Naivasha, Gilgil, Njoro, and the Rift Valley commercial corridor, Charles Websites builds modern, fast-loading websites, online stores, booking platforms, and AI assistants designed to turn local and national searches into real inquiries.',
+    serviceType: 'Website Design Nakuru',
+    startingPriceNote: 'Starter websites from KES 39,890 · Business + AI Chatbot from KES 52,660',
+    sections: [
+      {
+        title: 'Agribusiness, Manufacturing & Industrial Supply Sites',
+        description:
+          'Nakuru’s economy runs on agriculture, food processing, construction, and regional trade. We build clear, spec-driven corporate websites that help buyers and distributors evaluate your products quickly.',
+        bullets: [
+          'B2B product catalogs for agricultural suppliers, processors, hardware, and automotive dealers',
+          'Downloadable spec/profile pages and structured RFQ (Request for Quote) inquiry forms',
+          'Wholesale and retail M-Pesa e-commerce checkout for nationwide order fulfillment',
+          'Fast mobile performance suited for field buyers and regional managers',
+        ],
+      },
+      {
+        title: 'Hospitality, Lodges & Real Estate (Nakuru & Naivasha)',
+        description:
+          'Visitors searching for Lake Nakuru stays, Naivasha conferences, or Rift Valley land and homes decide fast based on visuals, clarity, and instant booking access.',
+        bullets: [
+          'Hotel, lodge, and conference venue websites with direct booking inquiries and WhatsApp buttons',
+          'Real estate and property listing portals with clean photo galleries and location filtering',
+          'AI chat assistants answering room rates, directions, and availability questions automatically',
+          'Local SEO markup tailored for Nakuru, Naivasha, and Rift Valley search queries',
+        ],
+      },
+      {
+        title: 'Transparent Pricing, Speed & Full Ownership',
+        description:
+          'No confusing agency retainers or bloated templates. Every site is engineered cleanly with modern security headers, structured data, and straightforward ownership handover.',
+        bullets: [
+          'Starter 4-page business website at KES 39,890 and Business + AI Chatbot at KES 52,660',
+          'Full redesigns and upgrades for slow or outdated existing WordPress sites',
+          'Ongoing maintenance, backups, and hosting assistance when you need it',
+        ],
+      },
+    ],
+    deliverablesTitle: 'What Nakuru & Naivasha Clients Get',
+    deliverables: [
+      'Custom responsive design built for phones, tablets, and desktops',
+      'Clean service/product architecture with strong call-to-action flows',
+      'SEO-ready metadata, canonical URLs, XML sitemap, and structured data',
+      'Direct WhatsApp, click-to-call, and spam-protected inquiry forms',
+      'Optional M-Pesa STK Push, Paystack, or online booking workflow',
+      'Dedicated staging preview and complete ownership upon launch',
+    ],
+    faqs: [
+      {
+        question: 'How much does it cost to build a website in Nakuru?',
+        answer:
+          'Starter 4-page business websites start at KES 39,890, Business websites (4–7 pages with AI chatbot and SEO setup) cost KES 52,660, and custom e-commerce or real estate listing portals are quoted clearly based on scope.',
+      },
+      {
+        question: 'Do you build websites for Naivasha hotels, lodges, and conference venues?',
+        answer:
+          'Yes. We design fast, visually compelling hospitality websites with room and conference showcases, direct inquiry/booking forms, and WhatsApp integration to drive direct bookings.',
+      },
+      {
+        question: 'Can you upgrade our existing slow company website?',
+        answer:
+          'Yes. We audit your current site, preserve important links with 301 redirects, optimize imagery, and rebuild the interface for faster mobile loading and better lead conversion.',
+      },
+      {
+        question: 'Do you support businesses outside Nakuru CBD such as Njoro or Gilgil?',
+        answer:
+          'Yes. We collaborate seamlessly with teams across Nakuru County and the Rift Valley via phone (0184648538), WhatsApp (+254184648538), email, and live preview links.',
+      },
+    ],
+    relatedProjectSlugs: ['nyati-autospares', 'ruevan-limited', 'makuri-auctioneers'],
+    relatedLinks: [
+      {
+        label: 'Real Estate Website Design',
+        href: '/solutions/real-estate-websites',
+        description: 'Property portals and lead-capture sites for agencies and developers.',
+      },
+      {
+        label: 'Website Design Nanyuki',
+        href: '/web-design-nanyuki',
+        description: 'Safari lodge, conservancy, and business websites in Laikipia.',
+      },
+      {
+        label: 'SEO Services Kenya',
+        href: '/seo-services',
+        description: 'Technical and local SEO to strengthen regional search visibility.',
+      },
+      {
+        label: 'View Pricing in KES',
+        href: '/pricing',
+        description: 'Compare website development packages and features.',
+      },
+    ],
+  },
+  'web-design-nanyuki': {
+    slug: 'web-design-nanyuki',
+    path: '/web-design-nanyuki',
+    category: 'location',
+    cityName: 'Nanyuki',
+    seoTitle: 'Website Design Nanyuki — Safari, Lodge & SME Sites',
+    seoDescription:
+      'Professional website design in Nanyuki & Laikipia for safari lodges, conservancies, real estate agencies, and local businesses. Fast sites, booking & AI from KES 39,890.',
+    kicker: 'WEBSITE DESIGN & WEB DEVELOPMENT · NANYUKI & LAIKIPIA',
+    h1: 'Website Design & Web Development in Nanyuki',
+    intro:
+      'Charles Websites designs high-performing websites, booking platforms, e-commerce stores, and AI assistants for hospitality brands, safari operators, real estate agencies, and growing businesses across Nanyuki, Laikipia, Timau, and the Mt. Kenya region.',
+    serviceType: 'Website Design Nanyuki',
+    startingPriceNote: 'Starter websites from KES 39,890 · Business + AI Chatbot from KES 52,660',
+    sections: [
+      {
+        title: 'Safari Lodges, Eco-Camps & Mt. Kenya Tourism Sites',
+        description:
+          'International and domestic travelers planning Laikipia safaris and Mt. Kenya climbs judge lodges by their online presence. We craft fast, imagery-rich websites that communicate experience while driving direct booking inquiries.',
+        bullets: [
+          'Direct room, cottage, and guided expedition booking inquiry forms with instant email notifications',
+          'High-resolution wildlife and landscape galleries compressed with WebP/AVIF for fast global loading',
+          'Multilingual and international-ready presentation with clear contact and WhatsApp concierge triggers',
+          'AI travel FAQ assistant handling rates, seasons, access directions, and packing inquiries 24/7',
+        ],
+      },
+      {
+        title: 'Real Estate, Land Agencies & Local Nanyuki Businesses',
+        description:
+          'Nanyuki’s thriving property, construction, retail, and ranching economy relies heavily on trust and clear presentation—especially when serving diaspora and Nairobi-based buyers.',
+        bullets: [
+          'Clean property and land listing websites highlighting plots, acreage, photos, and viewing appointments',
+          'Corporate websites for contractors, architects, clinics, farm suppliers, and retail brands in Nanyuki & Timau',
+          'Online appointment booking workflows so prospective buyers can schedule site visits smoothly',
+          'Local SEO foundations aligned with Nanyuki, Laikipia, and Mt. Kenya commercial searches',
+        ],
+      },
+      {
+        title: 'Fast Mobile Performance & Straightforward Support',
+        description:
+          'Every build includes responsive testing, HTTPS security, structured schema markup, and direct communication with Charles Websites—no offshore handoffs or hidden fees.',
+        bullets: [
+          'Transparent pricing: Starter KES 39,890 and Business + AI Chatbot KES 52,660',
+          'Full domain, hosting, and business email setup assistance',
+          'Clean codebase ownership and optional ongoing maintenance plans',
+        ],
+      },
+    ],
+    deliverablesTitle: 'Included With Nanyuki & Laikipia Projects',
+    deliverables: [
+      'Custom responsive design tailored for local and international visitors',
+      'Image-optimized visual storytelling with zero layout shift',
+      'Direct booking/viewing inquiry forms, WhatsApp, and phone CTAs',
+      'Technical SEO, canonical URLs, sitemap, and local JSON-LD schema',
+      'Optional AI chatbot and M-Pesa/Paystack online deposit payments',
+      'Full client ownership of domain and website files',
+    ],
+    faqs: [
+      {
+        question: 'How much does a website cost for a Nanyuki business or lodge?',
+        answer:
+          'Our Starter 4-page website package is KES 39,890, our Business package (4–7 pages with AI chatbot and SEO setup) is KES 52,660, and custom lodge booking or real estate portals are quoted based on exact scope.',
+      },
+      {
+        question: 'Can international travelers load our safari lodge site quickly?',
+        answer:
+          'Yes. We compress and size photography cleanly into WebP/AVIF formats, apply proper caching headers, and build lightweight Next.js pages so your website performs well both in Kenya and overseas.',
+      },
+      {
+        question: 'Do you build real estate websites for Nanyuki land and property agencies?',
+        answer:
+          'Yes. We create structured listing layouts showcasing property highlights, location context, viewing request forms, and instant WhatsApp buttons to capture both local and diaspora buyers.',
+      },
+      {
+        question: 'How do we start a project from Nanyuki, Timau, or Laikipia?',
+        answer:
+          'Book a free consultation online, call 0184648538, or message us on WhatsApp (+254184648538). We share a clear quote, timeline, and live preview links throughout development.',
+      },
+    ],
+    relatedProjectSlugs: ['ruevan-limited', 'lenanns-healthcare', 'makuri-auctioneers'],
+    relatedLinks: [
+      {
+        label: 'Real Estate & Property Sites',
+        href: '/solutions/real-estate-websites',
+        description: 'Lead-capturing websites for agencies, developers, and land firms.',
+      },
+      {
+        label: 'Website Design Nairobi',
+        href: '/web-design-nairobi',
+        description: 'Corporate, law firm, and e-commerce web solutions in Nairobi.',
+      },
+      {
+        label: 'AI Chatbot Development',
+        href: '/ai-solutions',
+        description: 'Automate guest, booking, and property viewing FAQs 24/7.',
+      },
+      {
+        label: 'Book a Free Consultation',
+        href: '/book-appointment',
+        description: 'Discuss your Nanyuki or Laikipia website goals with our team.',
+      },
+    ],
+  },
+};
+
 export const ALL_SEO_LANDING_PAGES: SeoLandingPageData[] = [
   ...Object.values(SERVICE_LANDING_PAGES),
   ...Object.values(INDUSTRY_SOLUTION_PAGES),
+  ...Object.values(LOCATION_LANDING_PAGES),
 ];
 
 export function getIndustrySolutionBySlug(slug: string): SeoLandingPageData | undefined {

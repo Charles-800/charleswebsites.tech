@@ -1,8 +1,8 @@
 import type { MetadataRoute } from 'next';
-import { getSiteBaseUrl } from '@/lib/config/site';
+import { getCanonicalSiteUrl } from '@/lib/config/site';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = getSiteBaseUrl();
+  const baseUrl = getCanonicalSiteUrl();
   return {
     rules: [
       {
@@ -19,10 +19,11 @@ export default function robots(): MetadataRoute.Robots {
           '*',
         ],
         allow: '/',
-        disallow: ['/api/'],
+        disallow: ['/api/', '/admin/', '/admin', '/client-portal', '/appointment-status'],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,
     host: baseUrl,
   };
 }
+
