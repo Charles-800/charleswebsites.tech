@@ -350,8 +350,12 @@ export default function CalendarSchedulePanel({
             {!isGoogleConnected &&
               calendarStatus.missingEnvVars &&
               calendarStatus.missingEnvVars.length > 0 && (
-                <p className="text-[11px] font-mono text-amber-300/90 truncate">
-                  Missing: {calendarStatus.missingEnvVars.join(', ')}
+                <p className="text-[11px] font-mono text-amber-300/90">
+                  {calendarStatus.oauthConfigured &&
+                  calendarStatus.missingEnvVars.length === 1 &&
+                  calendarStatus.missingEnvVars[0] === 'GOOGLE_REFRESH_TOKEN'
+                    ? 'OAuth credentials ready — click Connect Google to authorize and store token automatically.'
+                    : `Missing: ${calendarStatus.missingEnvVars.join(', ')}`}
                 </p>
               )}
           </div>

@@ -421,6 +421,10 @@ export default function DiagnosticsPanel({
               <span className="font-semibold text-white">
                 {calendarStatus.serverConfigured
                   ? 'All Present'
+                  : calendarStatus.oauthConfigured &&
+                    calendarStatus.missingEnvVars?.length === 1 &&
+                    calendarStatus.missingEnvVars[0] === 'GOOGLE_REFRESH_TOKEN'
+                  ? 'Client Ready — Authorize via Connect Google'
                   : `Missing: ${(calendarStatus.missingEnvVars || []).join(', ') || 'check env'}`}
               </span>
             </div>

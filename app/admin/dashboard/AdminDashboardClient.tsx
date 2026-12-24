@@ -1316,7 +1316,9 @@ export default function AdminDashboardClient({
                     >
                       {calendarStatus.serverConfigured
                         ? 'Server OAuth Configured (Auto-Meet Ready)'
-                        : 'Pending GOOGLE_REFRESH_TOKEN in Server Env'}
+                        : calendarStatus.oauthConfigured
+                        ? 'OAuth Ready — Click Connect Google in Calendar'
+                        : 'Missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET'}
                     </p>
                     <p className="text-[11px] text-zinc-400 font-mono">
                       Generated: {monitoringSummary.meetGenerated} · Failed: {monitoringSummary.meetFailed}
