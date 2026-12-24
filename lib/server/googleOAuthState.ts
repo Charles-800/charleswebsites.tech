@@ -46,40 +46,69 @@ function sha256Buffer(value: string): Buffer {
 }
 
 /**
+ * Cleans server-side environment values pasted into hosting panels (Hostinger hPanel)
+ * by trimming whitespace, stripping accidental surrounding quotes, and removing
+ * invisible Unicode characters or accidental leading "VAR_NAME=" prefixes.
+ */
+export function sanitizeGoogleEnvValue(raw?: string, expectedKey?: string): string {
+  if (!raw) return '';
+  let value = raw.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  if (expectedKey && value.toUpperCase().startsWith(`${expectedKey.toUpperCase()}=`)) {
+    value = value.slice(expectedKey.length + 1).trim();
+  }
+  while (
+    value.length >= 2 &&
+    ((value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'")))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  // Remove any leftover accidental trailing/leading quotes or line breaks
+  value = value.replace(/^["'\s]+|["'\s]+$/g, '').replace(/[\r\n\t]+/g, '');
+  return value;
+}
+
+/**
  * Resolves the exact Google OAuth 2.0 callback URL from server-side environment variables.
  * Never derives the redirect URI from untrusted request headers (Host / X-Forwarded-Host).
  */
 export function resolveGoogleRedirectUri(): string {
-  const explicit = process.env.GOOGLE_REDIRECT_URI?.trim();
+  const explicit = sanitizeGoogleEnvValue(
+    process.env.GOOGLE_REDIRECT_URI,
+    'GOOGLE_REDIRECT_URI'
+  );
   if (explicit) {
     try {
       const parsed = new URL(explicit);
       if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        return explicit.replace(/\/+$/, '');
+        return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
       }
     } catch {
       // Ignore malformed env value and fall through to APP_URL / localhost default
     }
   }
 
-  const appUrl = process.env.APP_URL?.trim();
+  const appUrl = sanitizeGoogleEnvValue(process.env.APP_URL, 'APP_URL');
   if (appUrl && appUrl !== 'MY_APP_URL') {
     try {
       const parsed = new URL(appUrl);
       if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        return `${appUrl.replace(/\/+$/, '')}${GOOGLE_OAUTH_CALLBACK_PATH}`;
+        return `${parsed.origin}${GOOGLE_OAUTH_CALLBACK_PATH}`;
       }
     } catch {
       // Ignore malformed APP_URL
     }
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const siteUrl = sanitizeGoogleEnvValue(
+    process.env.NEXT_PUBLIC_SITE_URL,
+    'NEXT_PUBLIC_SITE_URL'
+  );
   if (siteUrl) {
     try {
       const parsed = new URL(siteUrl);
       if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        return `${siteUrl.replace(/\/+$/, '')}${GOOGLE_OAUTH_CALLBACK_PATH}`;
+        return `${parsed.origin}${GOOGLE_OAUTH_CALLBACK_PATH}`;
       }
     } catch {
       // Ignore malformed NEXT_PUBLIC_SITE_URL

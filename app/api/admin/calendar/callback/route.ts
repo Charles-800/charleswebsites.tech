@@ -6,6 +6,7 @@ import {
   GOOGLE_OAUTH_CALLBACK_PATH,
   GOOGLE_OAUTH_NONCE_COOKIE,
   resolveGoogleRedirectUri,
+  sanitizeGoogleEnvValue,
   shouldUseSecureOAuthCookie,
 } from '@/lib/server/googleOAuthState';
 import { saveGoogleTokens } from '@/lib/server/googleTokenStore';
@@ -269,8 +270,11 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const clientId = sanitizeGoogleEnvValue(process.env.GOOGLE_CLIENT_ID, 'GOOGLE_CLIENT_ID');
+  const clientSecret = sanitizeGoogleEnvValue(
+    process.env.GOOGLE_CLIENT_SECRET,
+    'GOOGLE_CLIENT_SECRET'
+  );
   if (!clientId || !clientSecret) {
     return buildHtmlResponse({
       status: 400,

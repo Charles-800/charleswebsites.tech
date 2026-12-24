@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import type { NextRequest } from 'next/server';
+import { resolveGoogleRedirectUri, sanitizeGoogleEnvValue } from './googleOAuthState';
 import { getGoogleTokenStoreMetadata, loadGoogleTokens } from './googleTokenStore';
 
 export const GOOGLE_CALENDAR_SCOPES = [
@@ -27,14 +28,20 @@ interface CalendarApiEventPayload {
 let cachedServerToken: { token: string; expiresAtMs: number } | null = null;
 
 export function getGoogleCalendarId(): string {
-  return process.env.GOOGLE_CALENDAR_ID?.trim() || 'primary';
+  return sanitizeGoogleEnvValue(process.env.GOOGLE_CALENDAR_ID, 'GOOGLE_CALENDAR_ID') || 'primary';
 }
 
 export function getMissingServerGoogleEnvVars(): string[] {
   const missing: string[] = [];
-  if (!process.env.GOOGLE_CLIENT_ID?.trim()) missing.push('GOOGLE_CLIENT_ID');
-  if (!process.env.GOOGLE_CLIENT_SECRET?.trim()) missing.push('GOOGLE_CLIENT_SECRET');
-  if (!process.env.GOOGLE_REFRESH_TOKEN?.trim()) missing.push('GOOGLE_REFRESH_TOKEN');
+  if (!sanitizeGoogleEnvValue(process.env.GOOGLE_CLIENT_ID, 'GOOGLE_CLIENT_ID')) {
+    missing.push('GOOGLE_CLIENT_ID');
+  }
+  if (!sanitizeGoogleEnvValue(process.env.GOOGLE_CLIENT_SECRET, 'GOOGLE_CLIENT_SECRET')) {
+    missing.push('GOOGLE_CLIENT_SECRET');
+  }
+  if (!sanitizeGoogleEnvValue(process.env.GOOGLE_REFRESH_TOKEN, 'GOOGLE_REFRESH_TOKEN')) {
+    missing.push('GOOGLE_REFRESH_TOKEN');
+  }
   return missing;
 }
 
@@ -52,7 +59,10 @@ async function resolveServerRefreshToken(): Promise<{
   calendarEmail?: string;
   updatedAt?: string;
 }> {
-  const envRefresh = process.env.GOOGLE_REFRESH_TOKEN?.trim();
+  const envRefresh = sanitizeGoogleEnvValue(
+    process.env.GOOGLE_REFRESH_TOKEN,
+    'GOOGLE_REFRESH_TOKEN'
+  );
   if (envRefresh) {
     return { refreshToken: envRefresh, source: 'env' };
   }
@@ -70,8 +80,12 @@ async function resolveServerRefreshToken(): Promise<{
 
 export async function getEffectiveMissingServerGoogleEnvVars(): Promise<string[]> {
   const missing: string[] = [];
-  if (!process.env.GOOGLE_CLIENT_ID?.trim()) missing.push('GOOGLE_CLIENT_ID');
-  if (!process.env.GOOGLE_CLIENT_SECRET?.trim()) missing.push('GOOGLE_CLIENT_SECRET');
+  if (!sanitizeGoogleEnvValue(process.env.GOOGLE_CLIENT_ID, 'GOOGLE_CLIENT_ID')) {
+    missing.push('GOOGLE_CLIENT_ID');
+  }
+  if (!sanitizeGoogleEnvValue(process.env.GOOGLE_CLIENT_SECRET, 'GOOGLE_CLIENT_SECRET')) {
+    missing.push('GOOGLE_CLIENT_SECRET');
+  }
   const refresh = await resolveServerRefreshToken();
   if (!refresh.refreshToken) missing.push('GOOGLE_REFRESH_TOKEN');
   return missing;
@@ -84,7 +98,8 @@ export async function isServerGoogleCalendarReady(): Promise<boolean> {
 
 export function isGoogleCalendarOAuthConfigured(): boolean {
   return Boolean(
-    process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()
+    sanitizeGoogleEnvValue(process.env.GOOGLE_CLIENT_ID, 'GOOGLE_CLIENT_ID') &&
+      sanitizeGoogleEnvValue(process.env.GOOGLE_CLIENT_SECRET, 'GOOGLE_CLIENT_SECRET')
   );
 }
 
@@ -178,8 +193,11 @@ export async function getServerGoogleAccessToken(): Promise<{
     return { token: cachedServerToken.token };
   }
 
-  const clientId = process.env.GOOGLE_CLIENT_ID!.trim();
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET!.trim();
+  const clientId = sanitizeGoogleEnvValue(process.env.GOOGLE_CLIENT_ID, 'GOOGLE_CLIENT_ID');
+  const clientSecret = sanitizeGoogleEnvValue(
+    process.env.GOOGLE_CLIENT_SECRET,
+    'GOOGLE_CLIENT_SECRET'
+  );
   const refresh = await resolveServerRefreshToken();
   const refreshToken = refresh.refreshToken || '';
 
@@ -261,9 +279,7 @@ export async function getGoogleCalendarStatus(): Promise<{
     getGoogleTokenStoreMetadata(),
   ]);
   const serverConfigured = missingEnvVars.length === 0;
-  const redirectUri =
-    process.env.GOOGLE_REDIRECT_URI?.trim() ||
-    `${(process.env.APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://charleswebsites.tech').replace(/\/+$/, '')}/api/admin/calendar/callback`;
+  const redirectUri = resolveGoogleRedirectUri();
   return {
     oauthConfigured: isGoogleCalendarOAuthConfigured(),
     serverConfigured,
@@ -487,9 +503,7 @@ export async function runGoogleCalendarDiagnostics(): Promise<GoogleCalendarDiag
   const checkedAt = new Date().toISOString();
   const missingEnvVars = await getEffectiveMissingServerGoogleEnvVars();
   const calendarId = getGoogleCalendarId();
-  const redirectUri =
-    process.env.GOOGLE_REDIRECT_URI?.trim() ||
-    `${(process.env.APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://charleswebsites.tech').replace(/\/+$/, '')}/api/admin/calendar/callback`;
+  const redirectUri = resolveGoogleRedirectUri();
   let redirectUriValid = false;
   try {
     const parsed = new URL(redirectUri);

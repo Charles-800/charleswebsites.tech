@@ -3,6 +3,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import type { RowDataPacket } from 'mysql2/promise';
 import { ensureMysqlSchema, getMysqlPool, isMysqlConfigured } from './db';
+import { sanitizeGoogleEnvValue } from './googleOAuthState';
 
 const PROVIDER = 'google';
 const TOKEN_FILE = path.join(process.cwd(), 'data', 'google_oauth_tokens.json');
@@ -55,9 +56,9 @@ interface EncryptedEnvelopeFile {
 
 function getEncryptionSecret(): string {
   return (
-    process.env.GOOGLE_TOKEN_ENCRYPTION_KEY?.trim() ||
-    process.env.SESSION_SECRET?.trim() ||
-    process.env.GOOGLE_CLIENT_SECRET?.trim() ||
+    sanitizeGoogleEnvValue(process.env.GOOGLE_TOKEN_ENCRYPTION_KEY, 'GOOGLE_TOKEN_ENCRYPTION_KEY') ||
+    sanitizeGoogleEnvValue(process.env.SESSION_SECRET, 'SESSION_SECRET') ||
+    sanitizeGoogleEnvValue(process.env.GOOGLE_CLIENT_SECRET, 'GOOGLE_CLIENT_SECRET') ||
     ''
   );
 }

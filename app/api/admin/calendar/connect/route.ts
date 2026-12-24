@@ -6,12 +6,15 @@ import {
   GOOGLE_OAUTH_CALLBACK_PATH,
   GOOGLE_OAUTH_NONCE_COOKIE,
   resolveGoogleRedirectUri,
+  sanitizeGoogleEnvValue,
   shouldUseSecureOAuthCookie,
 } from '@/lib/server/googleOAuthState';
 import { checkRateLimit, getClientIp } from '@/lib/server/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+const GOOGLE_CLIENT_ID_PATTERN = /^\d+-[a-z0-9_-]+\.apps\.googleusercontent\.com$/i;
 
 export async function GET(req: NextRequest) {
   const auth = await getAdminSessionFromRequest(req);
@@ -28,8 +31,11 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const clientId = sanitizeGoogleEnvValue(process.env.GOOGLE_CLIENT_ID, 'GOOGLE_CLIENT_ID');
+  const clientSecret = sanitizeGoogleEnvValue(
+    process.env.GOOGLE_CLIENT_SECRET,
+    'GOOGLE_CLIENT_SECRET'
+  );
   const redirectUri = resolveGoogleRedirectUri();
 
   if (!clientId || !clientSecret) {
@@ -41,6 +47,23 @@ export async function GET(req: NextRequest) {
       {
         ok: false,
         error: `Google OAuth server credentials are not configured (missing: ${missing.join(', ')}).`,
+        redirectUri,
+      },
+      { status: 400 }
+    );
+  }
+
+  if (!GOOGLE_CLIENT_ID_PATTERN.test(clientId)) {
+    console.error('[GoogleOAuth] Invalid GOOGLE_CLIENT_ID format detected', {
+      length: clientId.length,
+      endsWithGoogleDomain: clientId.endsWith('.apps.googleusercontent.com'),
+      redirectUri,
+    });
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          'GOOGLE_CLIENT_ID format is invalid. Copy only the raw Web Client ID ending in .apps.googleusercontent.com with no quotes, spaces, or prefixes in Hostinger Environment Variables.',
         redirectUri,
       },
       { status: 400 }
@@ -64,15 +87,22 @@ export async function GET(req: NextRequest) {
   authUrl.searchParams.set('code_challenge', codeChallenge);
   authUrl.searchParams.set('code_challenge_method', 'S256');
 
+  const finalAuthUrl = authUrl.toString();
+  console.info('[GoogleOAuth] Initiating authorization', {
+    clientIdSuffix: clientId.slice(-28),
+    redirectUri,
+    scopeCount: GOOGLE_CALENDAR_SCOPES.length,
+  });
+
   const format = new URL(req.url).searchParams.get('format');
   const response =
     format === 'json'
       ? NextResponse.json({
           ok: true,
-          authUrl: authUrl.toString(),
+          authUrl: finalAuthUrl,
           redirectUri,
         })
-      : NextResponse.redirect(authUrl.toString(), 302);
+      : NextResponse.redirect(finalAuthUrl, 302);
 
   const isSecure = shouldUseSecureOAuthCookie(req, redirectUri);
   response.cookies.set(GOOGLE_OAUTH_NONCE_COOKIE, nonce, {
