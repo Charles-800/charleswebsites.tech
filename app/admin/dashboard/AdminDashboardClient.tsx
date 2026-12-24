@@ -38,7 +38,6 @@ import {
 import {
   clearGoogleCalendarToken,
   googleCalendarSignIn,
-  googleCalendarSignInWithRedirect,
   googleCalendarSignOut,
   initGoogleCalendarAuth,
   normalizeGoogleAuthError,
@@ -293,116 +292,150 @@ export default function AdminDashboardClient({
     }
   };
 
-  const fetchGoogleEventsWithToken = useCallback(async (token: string | null) => {
-    if (!token) {
-      setGoogleEvents([]);
-      return;
-    }
-    setGoogleAuthBusy(true);
-    try {
-      const res = await fetch('/api/admin/calendar', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (res.status === 401 || data.needsGoogleAuth) {
-        clearGoogleCalendarToken();
-        setGoogleAccessToken(null);
-        setGoogleEvents([]);
-        setCalendarStatus((prev) => ({ ...prev, connected: false }));
-        return;
-      }
-      if (res.ok && data.ok) {
-        setGoogleEvents(data.events || []);
-        if (data.calendarEmail) {
-          setGoogleEmail(data.calendarEmail);
+  const fetchGoogleEventsWithToken = useCallback(
+    async (token?: string | null) => {
+      setGoogleAuthBusy(true);
+      try {
+        const headers: Record<string, string> = {};
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
         }
-        setCalendarStatus({
-          oauthConfigured: true,
-          connected: true,
-          calendarEmail: data.calendarEmail || undefined,
-          updatedAt: data.updatedAt,
-        });
+        const res = await fetch('/api/admin/calendar', { headers });
+        const data = await res.json();
+        if (res.status === 401 || data.needsGoogleAuth) {
+          clearGoogleCalendarToken();
+          setGoogleAccessToken(null);
+          setGoogleEvents([]);
+          setCalendarStatus((prev) => ({
+            ...prev,
+            connected: false,
+            serverConfigured: Boolean(data.serverConfigured),
+            oauthConfigured: Boolean(data.oauthConfigured ?? prev.oauthConfigured),
+            calendarId: data.calendarId ?? prev.calendarId,
+            redirectUri: data.redirectUri ?? prev.redirectUri,
+            missingEnvVars: data.missingEnvVars ?? prev.missingEnvVars,
+            error: data.error || undefined,
+          }));
+          if (data.error) {
+            setGoogleAuthError({ message: data.error, canTryRedirect: false });
+          }
+          return;
+        }
+        if (res.ok && data.ok) {
+          setGoogleEvents(data.events || []);
+          setGoogleAuthError(null);
+          if (data.calendarEmail) {
+            setGoogleEmail(data.calendarEmail);
+          }
+          setCalendarStatus({
+            oauthConfigured: Boolean(data.oauthConfigured),
+            serverConfigured: Boolean(data.serverConfigured),
+            connected: Boolean(data.connected),
+            calendarId: data.calendarId,
+            calendarEmail: data.calendarEmail || undefined,
+            redirectUri: data.redirectUri,
+            missingEnvVars: data.missingEnvVars,
+            error: data.error || undefined,
+            updatedAt: data.updatedAt,
+          });
+        } else if (data.error) {
+          setGoogleAuthError({ message: data.error, canTryRedirect: false });
+          setCalendarStatus((prev) => ({ ...prev, error: data.error }));
+        }
+      } catch {
+        // Non-fatal UI sync failure
+      } finally {
+        setGoogleAuthBusy(false);
       }
-    } catch {
-      // Non-fatal UI sync failure
-    } finally {
-      setGoogleAuthBusy(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
-    const unsubscribe = initGoogleCalendarAuth(
-      (user, token) => {
-        setGoogleAccessToken(token);
-        if (user?.email) setGoogleEmail(user.email);
-        setGoogleAuthError(null);
-        void fetchGoogleEventsWithToken(token);
-      },
-      (user) => {
-        setGoogleAccessToken(null);
-        setGoogleEmail(user?.email || null);
-        setGoogleEvents([]);
-      },
-      (authErr) => {
-        setGoogleAuthError({
-          message: authErr.message,
-          canTryRedirect: authErr.canTryRedirect,
+    const unsubscribe = initGoogleCalendarAuth();
+    let cancelled = false;
+    if (calendarStatus.serverConfigured) {
+      fetch('/api/admin/calendar')
+        .then((res) => res.json().then((data) => ({ ok: res.ok, status: res.status, data })))
+        .then(({ ok, status, data }) => {
+          if (cancelled) return;
+          if (status === 401 || data?.needsGoogleAuth) {
+            setGoogleEvents([]);
+            setCalendarStatus((prev) => ({
+              ...prev,
+              connected: false,
+              error: data?.error || undefined,
+            }));
+            if (data?.error) {
+              setGoogleAuthError({ message: data.error, canTryRedirect: false });
+            }
+            return;
+          }
+          if (ok && data?.ok) {
+            setGoogleEvents(data.events || []);
+            setGoogleAuthError(null);
+            if (data.calendarEmail) setGoogleEmail(data.calendarEmail);
+            setCalendarStatus({
+              oauthConfigured: Boolean(data.oauthConfigured),
+              serverConfigured: Boolean(data.serverConfigured),
+              connected: Boolean(data.connected),
+              calendarId: data.calendarId,
+              calendarEmail: data.calendarEmail || undefined,
+              redirectUri: data.redirectUri,
+              missingEnvVars: data.missingEnvVars,
+              error: data.error || undefined,
+              updatedAt: data.updatedAt,
+            });
+          } else if (data?.error) {
+            setGoogleAuthError({ message: data.error, canTryRedirect: false });
+            setCalendarStatus((prev) => ({ ...prev, error: data.error }));
+          }
+        })
+        .catch(() => {
+          // Non-fatal UI sync failure on initial load
         });
-      }
-    );
-    return () => unsubscribe();
-  }, [fetchGoogleEventsWithToken]);
+    }
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [calendarStatus.serverConfigured]);
 
   const handleGoogleSignIn = async () => {
     setGoogleAuthBusy(true);
     setGoogleAuthError(null);
     try {
-      const res = await googleCalendarSignIn();
-      setGoogleAccessToken(res.accessToken);
-      if (res.user?.email) {
-        setGoogleEmail(res.user.email);
-      }
-      setGoogleAuthError(null);
-      await fetchGoogleEventsWithToken(res.accessToken);
-      showToast('success', 'Connected Google Calendar.');
+      await googleCalendarSignIn();
+      // Browser redirects to Google OAuth consent screen via server-side flow.
     } catch (err) {
       const normalized = normalizeGoogleAuthError(err);
       setGoogleAuthError({
         message: normalized.message,
-        canTryRedirect: normalized.canTryRedirect,
+        canTryRedirect: false,
       });
       showToast('error', normalized.message);
-    } finally {
       setGoogleAuthBusy(false);
     }
   };
 
   const handleGoogleRedirectSignIn = async () => {
-    setGoogleAuthBusy(true);
-    setGoogleAuthError(null);
-    try {
-      await googleCalendarSignInWithRedirect();
-    } catch (err) {
-      const normalized = normalizeGoogleAuthError(err);
-      setGoogleAuthError({
-        message: normalized.message,
-        canTryRedirect: normalized.canTryRedirect,
-      });
-      showToast('error', normalized.message);
-      setGoogleAuthBusy(false);
-    }
+    await handleGoogleSignIn();
   };
 
   const handleGoogleSignOut = async () => {
     setGoogleAuthBusy(true);
     try {
-      await googleCalendarSignOut();
+      const result = await googleCalendarSignOut();
+      if (!result.ok) {
+        showToast('error', result.error || 'Failed to disconnect Google Calendar.');
+        return;
+      }
       setGoogleAccessToken(null);
       setGoogleEmail(null);
       setGoogleEvents([]);
       setGoogleAuthError(null);
-      setCalendarStatus((prev) => ({ ...prev, connected: false, calendarEmail: undefined }));
-      showToast('success', 'Signed out of Google Calendar.');
+      await fetchGoogleEventsWithToken(null);
+      showToast('success', result.message || 'Disconnected Google Calendar.');
     } finally {
       setGoogleAuthBusy(false);
     }

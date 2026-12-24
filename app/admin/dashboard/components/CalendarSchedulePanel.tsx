@@ -205,18 +205,25 @@ export default function CalendarSchedulePanel({
     }
   };
 
+  const isGoogleConnected = Boolean(
+    googleAccessToken || calendarStatus.serverConfigured || calendarStatus.connected
+  );
+
   const handleConfirmedGoogleCalendarSync = async () => {
-    if (!calendarConfirm || !googleAccessToken) return;
+    if (!calendarConfirm || !isGoogleConnected) return;
     setBusy(true);
     try {
       const action =
         calendarConfirm.mode === 'sync' ? 'sync_appointment' : 'unsync_appointment';
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (googleAccessToken) {
+        headers.Authorization = `Bearer ${googleAccessToken}`;
+      }
       const res = await fetch('/api/admin/calendar', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${googleAccessToken}`,
-        },
+        headers,
         body: JSON.stringify({
           action,
           appointmentId: calendarConfirm.appointment.id,
@@ -307,18 +314,49 @@ export default function CalendarSchedulePanel({
         </div>
 
         <div className="lg:col-span-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-              Google Calendar &amp; Meet
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                Google Calendar &amp; Meet
+              </p>
+              <span
+                className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                  isGoogleConnected
+                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                    : 'border-amber-500/35 bg-amber-500/15 text-amber-300'
+                }`}
+              >
+                {isGoogleConnected ? 'Connected' : 'Not Connected'}
+              </span>
+            </div>
+            <p className="text-sm font-bold text-white truncate">
+              {isGoogleConnected
+                ? googleEmail ||
+                  calendarStatus.calendarEmail ||
+                  calendarStatus.calendarId ||
+                  'Google Account'
+                : 'Connect your Google account via secure server OAuth'}
             </p>
-            <p className="text-sm font-bold text-white mt-0.5 truncate">
-              {googleAccessToken
-                ? `Connected (${googleEmail || calendarStatus.calendarEmail || 'Google Account'})`
-                : 'Sign in with Google to sync calendar events'}
-            </p>
+            {isGoogleConnected && calendarStatus.updatedAt && (
+              <p className="text-[11px] font-mono text-zinc-400">
+                Last sync:{' '}
+                {new Date(calendarStatus.updatedAt).toLocaleString('en-KE', {
+                  timeZone: 'Africa/Nairobi',
+                  hour12: false,
+                })}{' '}
+                EAT
+              </p>
+            )}
+            {!isGoogleConnected &&
+              calendarStatus.missingEnvVars &&
+              calendarStatus.missingEnvVars.length > 0 && (
+                <p className="text-[11px] font-mono text-amber-300/90 truncate">
+                  Missing: {calendarStatus.missingEnvVars.join(', ')}
+                </p>
+              )}
           </div>
 
-          {googleAccessToken ? (
+          {isGoogleConnected ? (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -332,11 +370,19 @@ export default function CalendarSchedulePanel({
               <button
                 type="button"
                 disabled={busy || googleAuthBusy}
+                onClick={() => void onGoogleSignIn()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#7137D8]/45 bg-[#7137D8]/20 px-3 py-2 text-xs font-bold text-[#C4A5FF] hover:bg-[#7137D8]/35 cursor-pointer"
+              >
+                <span>Reconnect Google</span>
+              </button>
+              <button
+                type="button"
+                disabled={busy || googleAuthBusy}
                 onClick={() => void onGoogleSignOut()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/25 cursor-pointer"
               >
                 <Unlink className="h-3.5 w-3.5" />
-                <span>Sign Out Google</span>
+                <span>Disconnect Google</span>
               </button>
             </div>
           ) : (
@@ -366,13 +412,15 @@ export default function CalendarSchedulePanel({
                   />
                 </svg>
               </span>
-              <span>{googleAuthBusy ? 'Signing in...' : 'Sign in with Google'}</span>
+              <span>{googleAuthBusy ? 'Redirecting...' : 'Connect Google'}</span>
             </button>
           )}
-          {!googleAccessToken && googleAuthError && (
+          {(googleAuthError || calendarStatus.error) && (
             <div className="w-full rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3">
-              <p className="leading-relaxed flex-1 min-w-[200px]">{googleAuthError.message}</p>
-              {googleAuthError.canTryRedirect && (
+              <p className="leading-relaxed flex-1 min-w-[200px]">
+                {googleAuthError?.message || calendarStatus.error}
+              </p>
+              {googleAuthError?.canTryRedirect && (
                 <button
                   type="button"
                   disabled={busy || googleAuthBusy}
@@ -539,7 +587,7 @@ export default function CalendarSchedulePanel({
       </div>
 
       {/* Google Calendar Live Schedule & Appointment Sync */}
-      {googleAccessToken && (
+      {isGoogleConnected && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-3">
             <h3 className="text-sm font-extrabold text-white flex items-center gap-2">

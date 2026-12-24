@@ -3085,7 +3085,7 @@ export async function retryAppointmentNotification(
 export async function syncAppointmentToGoogleCalendar(
   id: string,
   adminId: string,
-  googleAccessToken: string
+  googleAccessToken?: string
 ): Promise<AppointmentRecord> {
   const app = await getAppointmentById(id);
   if (!app || !app.client) throw new Error('Appointment not found.');
@@ -3251,7 +3251,7 @@ export async function syncAppointmentToGoogleCalendar(
 export async function unsyncAppointmentFromGoogleCalendar(
   id: string,
   adminId: string,
-  googleAccessToken: string
+  googleAccessToken?: string
 ): Promise<AppointmentRecord> {
   const app = await getAppointmentById(id);
   if (!app) throw new Error('Appointment not found.');

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSessionFromRequest, logAdminActivity } from '@/lib/server/adminAuth';
-import { invalidateServerGoogleTokenCache } from '@/lib/server/googleCalendar';
+import { getGoogleCalendarId, invalidateServerGoogleTokenCache } from '@/lib/server/googleCalendar';
 import {
   consumeGoogleOAuthState,
   GOOGLE_OAUTH_CALLBACK_PATH,
@@ -330,14 +330,19 @@ export async function GET(req: NextRequest) {
     const grantedScope = tokenData.scope ? escapeHtml(tokenData.scope) : 'Google Calendar scopes';
     const hasNewRefreshToken = Boolean(tokenData.refresh_token);
 
-    // Best-effort lookup of the connected primary calendar email/ID
-    let calendarEmail: string | undefined;
+    // Best-effort lookup of the configured Google Calendar metadata (fallback to primary)
+    const configuredCalendarId = getGoogleCalendarId();
+    let calendarEmail: string | undefined =
+      configuredCalendarId.includes('@') ? configuredCalendarId : undefined;
     try {
-      const calRes = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary', {
-        headers: { Authorization: `Bearer ${tokenData.access_token}` },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(8_000),
-      });
+      const calRes = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(configuredCalendarId)}`,
+        {
+          headers: { Authorization: `Bearer ${tokenData.access_token}` },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8_000),
+        }
+      );
       if (calRes.ok) {
         const calMeta = (await calRes.json().catch(() => ({}))) as { id?: string };
         if (typeof calMeta.id === 'string' && calMeta.id.includes('@')) {
@@ -415,8 +420,8 @@ export async function GET(req: NextRequest) {
         </div>
         <p>For security, tokens are never logged, exposed to client JavaScript, or displayed on screen. You can test the live Calendar &amp; Meet connection from System Diagnostics.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="/admin/dashboard?tab=diagnostics">Open System Diagnostics</a>
-          <a class="btn" href="/admin/dashboard">Back to Admin Dashboard</a>
+          <a class="btn btn-primary" href="/admin/dashboard?tab=calendar">Back to Calendar</a>
+          <a class="btn" href="/admin/dashboard?tab=diagnostics">Open System Diagnostics</a>
         </div>`,
     });
   } catch (err) {

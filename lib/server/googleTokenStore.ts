@@ -381,3 +381,40 @@ export async function getGoogleTokenStoreMetadata(): Promise<GoogleTokenStoreMet
     error: canDecrypt ? undefined : 'Stored token cannot be decrypted with the current server key.',
   };
 }
+
+/**
+ * Deletes server-stored encrypted Google OAuth tokens (MySQL row or fallback JSON file).
+ */
+export async function deleteGoogleTokens(): Promise<{ deleted: boolean; backend: GoogleTokenStorageBackend | 'none'; error?: string }> {
+  if (isMysqlConfigured()) {
+    try {
+      await ensureMysqlSchema();
+      const pool = getMysqlPool();
+      if (!pool) {
+        return { deleted: false, backend: 'none', error: 'MySQL connection pool is unavailable.' };
+      }
+      await pool.execute('DELETE FROM calendar_integrations WHERE provider = ?', [PROVIDER]);
+      return { deleted: true, backend: 'mysql' };
+    } catch (err) {
+      return {
+        deleted: false,
+        backend: 'mysql',
+        error: err instanceof Error ? err.message.slice(0, 180) : 'Failed to delete stored Google tokens.',
+      };
+    }
+  }
+
+  try {
+    await fs.unlink(TOKEN_FILE);
+    return { deleted: true, backend: 'file' };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return { deleted: true, backend: 'file' };
+    }
+    return {
+      deleted: false,
+      backend: 'file',
+      error: err instanceof Error ? err.message.slice(0, 180) : 'Failed to delete token store file.',
+    };
+  }
+}

@@ -1,6 +1,5 @@
 import crypto from 'crypto';
 import type { NextRequest } from 'next/server';
-import firebaseConfig from '@/firebase-applet-config.json';
 import { getGoogleTokenStoreMetadata, loadGoogleTokens } from './googleTokenStore';
 
 export const GOOGLE_CALENDAR_SCOPES = [
@@ -84,7 +83,9 @@ export async function isServerGoogleCalendarReady(): Promise<boolean> {
 }
 
 export function isGoogleCalendarOAuthConfigured(): boolean {
-  return Boolean(firebaseConfig?.apiKey && firebaseConfig?.oAuthClientId);
+  return Boolean(
+    process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()
+  );
 }
 
 /**
@@ -250,6 +251,8 @@ export async function getGoogleCalendarStatus(): Promise<{
   connected: boolean;
   calendarId: string;
   calendarEmail?: string;
+  redirectUri: string;
+  error?: string;
   missingEnvVars?: string[];
   updatedAt?: string;
 }> {
@@ -258,12 +261,17 @@ export async function getGoogleCalendarStatus(): Promise<{
     getGoogleTokenStoreMetadata(),
   ]);
   const serverConfigured = missingEnvVars.length === 0;
+  const redirectUri =
+    process.env.GOOGLE_REDIRECT_URI?.trim() ||
+    `${(process.env.APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://charleswebsites.tech').replace(/\/+$/, '')}/api/admin/calendar/callback`;
   return {
     oauthConfigured: isGoogleCalendarOAuthConfigured(),
     serverConfigured,
     connected: serverConfigured,
     calendarId: getGoogleCalendarId(),
     calendarEmail: storeMeta.calendarEmail,
+    redirectUri,
+    error: storeMeta.error,
     missingEnvVars: serverConfigured ? undefined : missingEnvVars,
     updatedAt: storeMeta.updatedAt,
   };
@@ -293,7 +301,7 @@ function isoToNairobiMinutes(isoDateTime: string, targetDate: string): number {
 }
 
 export async function fetchGoogleCalendarEvents(
-  accessToken: string,
+  accessToken?: string,
   options?: { timeMin?: string; timeMax?: string; maxResults?: number }
 ): Promise<{
   ok: boolean;
@@ -302,6 +310,16 @@ export async function fetchGoogleCalendarEvents(
   events: GoogleCalendarEventItem[];
   error?: string;
 }> {
+  const auth = await resolveCalendarAccessToken(accessToken);
+  if (!auth.token) {
+    return {
+      ok: false,
+      status: 401,
+      events: [],
+      error: auth.error || 'Google Calendar is not connected.',
+    };
+  }
+
   const calendarId = encodeURIComponent(getGoogleCalendarId());
   const timeMin = options?.timeMin || new Date().toISOString();
   const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events`);
@@ -313,8 +331,9 @@ export async function fetchGoogleCalendarEvents(
 
   try {
     const res = await fetch(url.toString(), {
-      headers: { Authorization: `Bearer ${accessToken}` },
+      headers: { Authorization: `Bearer ${auth.token}` },
       cache: 'no-store',
+      signal: AbortSignal.timeout(12_000),
     });
 
     if (!res.ok) {

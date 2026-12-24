@@ -181,6 +181,8 @@ export interface CalendarStatusInfo {
   connected: boolean;
   calendarId?: string;
   calendarEmail?: string;
+  redirectUri?: string;
+  error?: string;
   missingEnvVars?: string[];
   updatedAt?: string;
 }
