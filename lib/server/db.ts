@@ -130,6 +130,24 @@ export async function ensureMysqlSchema(): Promise<void> {
       meeting_link VARCHAR(500) DEFAULT NULL,
       meeting_location VARCHAR(255) DEFAULT NULL,
       google_event_id VARCHAR(255) DEFAULT NULL,
+      google_meet_link VARCHAR(500) DEFAULT NULL,
+      google_calendar_event_id VARCHAR(255) DEFAULT NULL,
+      google_meet_conference_id VARCHAR(128) DEFAULT NULL,
+      google_meet_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      google_meet_error TEXT DEFAULT NULL,
+      appointment_timezone VARCHAR(64) NOT NULL DEFAULT 'Africa/Nairobi',
+      admin_confirmation_email_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      client_confirmation_email_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      admin_confirmation_email_error TEXT DEFAULT NULL,
+      client_confirmation_email_error TEXT DEFAULT NULL,
+      admin_reminder_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      client_reminder_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      admin_reminder_error TEXT DEFAULT NULL,
+      client_reminder_error TEXT DEFAULT NULL,
+      admin_reminder_sent_at DATETIME DEFAULT NULL,
+      client_reminder_sent_at DATETIME DEFAULT NULL,
+      reminder_scheduled_at DATETIME DEFAULT NULL,
+      appointment_updated_at DATETIME DEFAULT NULL,
       status ENUM('PENDING', 'APPROVED', 'REJECTED', 'RESCHEDULED', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
       budget_range VARCHAR(100) DEFAULT NULL,
       project_description TEXT DEFAULT NULL,
@@ -144,7 +162,8 @@ export async function ensureMysqlSchema(): Promise<void> {
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       CONSTRAINT fk_appointments_client FOREIGN KEY (client_id) REFERENCES clients (id) ON DELETE CASCADE,
       CONSTRAINT fk_appointments_service FOREIGN KEY (service_id) REFERENCES services (id) ON DELETE RESTRICT,
-      INDEX idx_date_status (appointment_date, status)
+      INDEX idx_date_status (appointment_date, status),
+      INDEX idx_reminder_due (status, reminder_scheduled_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     `CREATE TABLE IF NOT EXISTS appointment_settings (
       id INT AUTO_INCREMENT PRIMARY KEY,
@@ -174,6 +193,8 @@ export async function ensureMysqlSchema(): Promise<void> {
       notification_type VARCHAR(64) NOT NULL,
       status ENUM('sent', 'failed', 'skipped') NOT NULL DEFAULT 'sent',
       error_message TEXT DEFAULT NULL,
+      attempts INT NOT NULL DEFAULT 1,
+      last_attempt_at DATETIME DEFAULT NULL,
       sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       CONSTRAINT fk_notifications_appointment FOREIGN KEY (appointment_id) REFERENCES appointments (id) ON DELETE CASCADE,
       UNIQUE KEY uniq_reminder_once (appointment_id, notification_type)
@@ -320,6 +341,46 @@ export async function ensureMysqlSchema(): Promise<void> {
   for (const sql of statements) {
     await pool.execute(sql);
   }
+
+  // Safely upgrade existing Hostinger MySQL tables without dropping data
+  const columnsToEnsure: Array<[string, string, string]> = [
+    ['appointments', 'google_meet_link', 'VARCHAR(500) DEFAULT NULL'],
+    ['appointments', 'google_calendar_event_id', 'VARCHAR(255) DEFAULT NULL'],
+    ['appointments', 'google_meet_conference_id', 'VARCHAR(128) DEFAULT NULL'],
+    ['appointments', 'google_meet_status', "VARCHAR(32) NOT NULL DEFAULT 'pending'"],
+    ['appointments', 'google_meet_error', 'TEXT DEFAULT NULL'],
+    ['appointments', 'appointment_timezone', "VARCHAR(64) NOT NULL DEFAULT 'Africa/Nairobi'"],
+    ['appointments', 'admin_confirmation_email_status', "VARCHAR(32) NOT NULL DEFAULT 'pending'"],
+    ['appointments', 'client_confirmation_email_status', "VARCHAR(32) NOT NULL DEFAULT 'pending'"],
+    ['appointments', 'admin_confirmation_email_error', 'TEXT DEFAULT NULL'],
+    ['appointments', 'client_confirmation_email_error', 'TEXT DEFAULT NULL'],
+    ['appointments', 'admin_reminder_status', "VARCHAR(32) NOT NULL DEFAULT 'pending'"],
+    ['appointments', 'client_reminder_status', "VARCHAR(32) NOT NULL DEFAULT 'pending'"],
+    ['appointments', 'admin_reminder_error', 'TEXT DEFAULT NULL'],
+    ['appointments', 'client_reminder_error', 'TEXT DEFAULT NULL'],
+    ['appointments', 'admin_reminder_sent_at', 'DATETIME DEFAULT NULL'],
+    ['appointments', 'client_reminder_sent_at', 'DATETIME DEFAULT NULL'],
+    ['appointments', 'reminder_scheduled_at', 'DATETIME DEFAULT NULL'],
+    ['appointments', 'appointment_updated_at', 'DATETIME DEFAULT NULL'],
+    ['appointment_notifications', 'attempts', 'INT NOT NULL DEFAULT 1'],
+    ['appointment_notifications', 'last_attempt_at', 'DATETIME DEFAULT NULL'],
+  ];
+
+  for (const [table, column, definition] of columnsToEnsure) {
+    try {
+      const [rows] = await pool.execute(
+        `SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1`,
+        [table, column]
+      );
+      if (!Array.isArray(rows) || rows.length === 0) {
+        await pool.execute(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
+      }
+    } catch (err) {
+      console.error(`Schema column check failed for ${table}.${column}:`, err);
+    }
+  }
+
   schemaInitialized = true;
 }
 

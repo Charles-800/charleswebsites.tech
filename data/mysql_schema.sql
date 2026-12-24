@@ -98,6 +98,24 @@ CREATE TABLE IF NOT EXISTS `appointments` (
   `meeting_link` VARCHAR(500) DEFAULT NULL,
   `meeting_location` VARCHAR(255) DEFAULT NULL,
   `google_event_id` VARCHAR(255) DEFAULT NULL,
+  `google_meet_link` VARCHAR(500) DEFAULT NULL,
+  `google_calendar_event_id` VARCHAR(255) DEFAULT NULL,
+  `google_meet_conference_id` VARCHAR(128) DEFAULT NULL,
+  `google_meet_status` VARCHAR(32) NOT NULL DEFAULT 'pending',
+  `google_meet_error` TEXT DEFAULT NULL,
+  `appointment_timezone` VARCHAR(64) NOT NULL DEFAULT 'Africa/Nairobi',
+  `admin_confirmation_email_status` VARCHAR(32) NOT NULL DEFAULT 'pending',
+  `client_confirmation_email_status` VARCHAR(32) NOT NULL DEFAULT 'pending',
+  `admin_confirmation_email_error` TEXT DEFAULT NULL,
+  `client_confirmation_email_error` TEXT DEFAULT NULL,
+  `admin_reminder_status` VARCHAR(32) NOT NULL DEFAULT 'pending',
+  `client_reminder_status` VARCHAR(32) NOT NULL DEFAULT 'pending',
+  `admin_reminder_error` TEXT DEFAULT NULL,
+  `client_reminder_error` TEXT DEFAULT NULL,
+  `admin_reminder_sent_at` DATETIME DEFAULT NULL,
+  `client_reminder_sent_at` DATETIME DEFAULT NULL,
+  `reminder_scheduled_at` DATETIME DEFAULT NULL,
+  `appointment_updated_at` DATETIME DEFAULT NULL,
   `status` ENUM('PENDING', 'APPROVED', 'REJECTED', 'RESCHEDULED', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
   `budget_range` VARCHAR(100) DEFAULT NULL,
   `project_description` TEXT DEFAULT NULL,
@@ -115,6 +133,7 @@ CREATE TABLE IF NOT EXISTS `appointments` (
   CONSTRAINT `fk_appointments_approved_by` FOREIGN KEY (`approved_by`) REFERENCES `admin_users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_appointments_rejected_by` FOREIGN KEY (`rejected_by`) REFERENCES `admin_users` (`id`) ON DELETE SET NULL,
   INDEX `idx_date_status` (`appointment_date`, `status`),
+  INDEX `idx_reminder_due` (`status`, `reminder_scheduled_at`),
   INDEX `idx_client_ref` (`reference_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -163,6 +182,8 @@ CREATE TABLE IF NOT EXISTS `appointment_notifications` (
   `notification_type` VARCHAR(64) NOT NULL,
   `status` ENUM('sent', 'failed', 'skipped') NOT NULL DEFAULT 'sent',
   `error_message` TEXT DEFAULT NULL,
+  `attempts` INT NOT NULL DEFAULT 1,
+  `last_attempt_at` DATETIME DEFAULT NULL,
   `sent_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT `fk_notifications_appointment` FOREIGN KEY (`appointment_id`) REFERENCES `appointments` (`id`) ON DELETE CASCADE,
   UNIQUE KEY `uniq_reminder_once` (`appointment_id`, `notification_type`)
@@ -231,5 +252,5 @@ INSERT IGNORE INTO `appointment_settings` (`setting_key`, `setting_value`) VALUE
 ('max_booking_days', '60'),
 ('physical_location', 'Charles Websites Studio, Nairobi, Kenya'),
 ('whatsapp_number', '254184648538'),
-('admin_notification_email', 'ramoyacharles920@gmail.com'),
+('admin_notification_email', 'info@charleswebsites.tech'),
 ('business_email', 'info@charleswebsites.tech');

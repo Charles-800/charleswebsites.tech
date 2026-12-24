@@ -28,6 +28,12 @@ import {
   RefreshCw,
   FolderKanban,
   Bot,
+  Video,
+  Copy,
+  ExternalLink,
+  Mail,
+  Bell,
+  Activity,
 } from 'lucide-react';
 import {
   clearGoogleCalendarToken,
@@ -52,6 +58,7 @@ import type {
   DashboardService,
   DashboardSettings,
   DashboardTab,
+  EmailStatusInfo,
   GoogleCalendarEventItem,
   NotificationLogItem,
 } from './types';
@@ -73,9 +80,11 @@ import {
 } from './components/AppointmentModals';
 import ClientPortalManagerPanel from './components/ClientPortalManagerPanel';
 import ChatbotLeadsPanel from './components/ChatbotLeadsPanel';
+import DiagnosticsPanel from './components/DiagnosticsPanel';
 
 interface AdminDashboardClientProps {
   initialTab?: DashboardTab;
+  initialAppointmentId?: string;
   initialAdmin: DashboardAdmin;
   initialAdmins: DashboardAdmin[];
   initialAppointments: DashboardAppointment[];
@@ -90,6 +99,7 @@ interface AdminDashboardClientProps {
   currentSessionId: string;
   initialActivityLogs: ActivityLogItem[];
   initialCalendarStatus: CalendarStatusInfo;
+  initialEmailStatus: EmailStatusInfo;
   initialChatLeads: DashboardChatLead[];
   todayNairobi: string;
 }
@@ -103,8 +113,73 @@ const STATUS_BADGE: Record<AppointmentStatus, string> = {
   CANCELLED: 'bg-zinc-500/20 text-zinc-400 border-zinc-500/40',
 };
 
+function isRealMeetUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower === 'https://meet.google.com' ||
+    lower === 'https://meet.google.com/' ||
+    lower === 'https://meet.google.com/new' ||
+    lower.startsWith('https://meet.google.com/new?') ||
+    lower.includes('placeholder') ||
+    lower.includes('example.com')
+  ) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.hostname.toLowerCase() === 'meet.google.com') {
+      return /^\/[a-z]{3}-[a-z]{4}-[a-z]{3}(\/)?$/i.test(parsed.pathname);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getMeetStatusLabel(app: DashboardAppointment): { text: string; tone: string } {
+  if (app.meetingType === 'physical') {
+    return { text: 'Physical Meeting', tone: 'text-zinc-400 border-zinc-600/40 bg-zinc-500/10' };
+  }
+  const url = app.googleMeetLink || app.meetingLink;
+  if (isRealMeetUrl(url)) {
+    return {
+      text: 'Successfully generated',
+      tone: 'text-emerald-300 border-emerald-500/35 bg-emerald-500/15',
+    };
+  }
+  if (app.googleMeetStatus === 'failed') {
+    return {
+      text: 'Failed – Retry available',
+      tone: 'text-rose-300 border-rose-500/35 bg-rose-500/15',
+    };
+  }
+  return { text: 'Pending generation', tone: 'text-amber-300 border-amber-500/35 bg-amber-500/15' };
+}
+
+function getShortDeliveryBadge(status?: string): { label: string; cls: string } {
+  switch (status) {
+    case 'sent':
+      return { label: 'Sent', cls: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10' };
+    case 'scheduled':
+      return { label: 'Scheduled', cls: 'text-[#C4A5FF] border-[#7137D8]/40 bg-[#7137D8]/15' };
+    case 'failed':
+      return { label: 'Failed', cls: 'text-rose-300 border-rose-500/30 bg-rose-500/10' };
+    case 'cancelled':
+      return { label: 'Cancelled', cls: 'text-zinc-400 border-zinc-600/40 bg-zinc-500/10' };
+    case 'skipped':
+      return { label: 'Skipped', cls: 'text-zinc-400 border-zinc-600/40 bg-zinc-500/10' };
+    default:
+      return { label: 'Pending', cls: 'text-amber-300 border-amber-500/30 bg-amber-500/10' };
+  }
+}
+
 export default function AdminDashboardClient({
   initialTab = 'overview',
+  initialAppointmentId,
   initialAdmin,
   initialAdmins,
   initialAppointments,
@@ -119,6 +194,7 @@ export default function AdminDashboardClient({
   currentSessionId,
   initialActivityLogs,
   initialCalendarStatus,
+  initialEmailStatus,
   initialChatLeads,
   todayNairobi,
 }: AdminDashboardClientProps) {
@@ -142,6 +218,7 @@ export default function AdminDashboardClient({
   const [activityLogs, setActivityLogs] = useState<ActivityLogItem[]>(initialActivityLogs);
   const [calendarStatus, setCalendarStatus] =
     useState<CalendarStatusInfo>(initialCalendarStatus);
+  const [emailStatus, setEmailStatus] = useState<EmailStatusInfo>(initialEmailStatus);
   const [chatLeads, setChatLeads] = useState<DashboardChatLead[]>(initialChatLeads);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -149,9 +226,15 @@ export default function AdminDashboardClient({
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [runningReminders, setRunningReminders] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
 
-  const [detailApp, setDetailApp] = useState<DashboardAppointment | null>(null);
+  const [detailApp, setDetailApp] = useState<DashboardAppointment | null>(() =>
+    initialAppointmentId
+      ? initialAppointments.find((a) => a.id === initialAppointmentId) || null
+      : null
+  );
   const [rejectTarget, setRejectTarget] = useState<DashboardAppointment | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<DashboardAppointment | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -172,6 +255,42 @@ export default function AdminDashboardClient({
 
   const showToast = (type: 'success' | 'error', msg: string) => {
     setToast({ type, msg });
+  };
+
+  const handleCopyMeetLink = async (appId: string, url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(appId);
+      showToast('success', 'Google Meet link copied to clipboard.');
+      setTimeout(() => setCopiedId((prev) => (prev === appId ? null : prev)), 2000);
+    } catch {
+      showToast('error', 'Could not copy meeting link. Please copy it from Meeting Details.');
+    }
+  };
+
+  const handleRunReminderCheck = async () => {
+    setRunningReminders(true);
+    try {
+      const res = await fetch('/api/admin/notifications', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast('error', data.error || 'Reminder check failed.');
+        return;
+      }
+      if (data.notifications) setNotifications(data.notifications);
+      if (data.emailStatus) setEmailStatus(data.emailStatus);
+      if (data.calendarStatus) setCalendarStatus(data.calendarStatus);
+      const s = data.summary || {};
+      showToast(
+        'success',
+        `Reminder check complete: ${s.checked ?? 0} checked, ${s.sentAdmin24h ?? 0} admin sent, ${s.sentClient24h ?? 0} client sent, ${s.failed ?? 0} failed.`
+      );
+      await refreshAllData();
+    } catch {
+      showToast('error', 'Failed to trigger reminder check.');
+    } finally {
+      setRunningReminders(false);
+    }
   };
 
   const fetchGoogleEventsWithToken = useCallback(async (token: string | null) => {
@@ -338,7 +457,13 @@ export default function AdminDashboardClient({
         setBlockedSlots(blkData.blockedSlots || []);
       }
       if (cliData.ok) setClients(cliData.clients || []);
-      if (ntfData.ok) setNotifications(ntfData.notifications || []);
+      if (ntfData.ok) {
+        setNotifications(ntfData.notifications || []);
+        if (ntfData.emailStatus) setEmailStatus(ntfData.emailStatus);
+        if (ntfData.calendarStatus && !googleAccessToken) {
+          setCalendarStatus(ntfData.calendarStatus);
+        }
+      }
       if (profData.ok) {
         setAdmin(profData.admin);
         setAdmins(profData.admins || []);
@@ -346,7 +471,7 @@ export default function AdminDashboardClient({
         setActivityLogs(profData.activityLogs || []);
       }
       if (calData.ok) {
-        setCalendarStatus(calData);
+        setCalendarStatus((prev) => ({ ...prev, ...calData }));
         if (Array.isArray(calData.events)) {
           setGoogleEvents(calData.events);
         }
@@ -393,6 +518,7 @@ export default function AdminDashboardClient({
       setDetailApp(data.appointment);
     }
     await refreshAllData();
+    return data.appointment as DashboardAppointment;
   };
 
   const handleAppointmentAction = async (
@@ -550,6 +676,7 @@ export default function AdminDashboardClient({
     { id: 'clients', label: 'Clients', icon: <Users className="h-4 w-4" /> },
     { id: 'services', label: 'Services', icon: <Briefcase className="h-4 w-4" /> },
     { id: 'availability', label: 'Availability Settings', icon: <Sliders className="h-4 w-4" /> },
+    { id: 'diagnostics', label: 'System Diagnostics', icon: <Activity className="h-4 w-4 text-[#C4A5FF]" /> },
     { id: 'profile', label: 'Administrator Profile', icon: <UserCog className="h-4 w-4" /> },
     { id: 'security', label: 'Security Settings', icon: <ShieldCheck className="h-4 w-4" /> },
   ];
@@ -561,100 +688,346 @@ export default function AdminDashboardClient({
     activeTab === 'rejected' ||
     activeTab === 'completed';
 
+  const monitoringSummary = useMemo(() => {
+    const online = appointments.filter((a) => a.meetingType === 'online');
+    const meetGenerated = online.filter((a) =>
+      isRealMeetUrl(a.googleMeetLink || a.meetingLink)
+    ).length;
+    const meetFailed = online.filter(
+      (a) => !isRealMeetUrl(a.googleMeetLink || a.meetingLink) && a.googleMeetStatus === 'failed'
+    ).length;
+    const confirmationsSent = appointments.filter(
+      (a) =>
+        a.adminConfirmationEmailStatus === 'sent' && a.clientConfirmationEmailStatus === 'sent'
+    ).length;
+    const confirmationsFailed = appointments.filter(
+      (a) =>
+        a.adminConfirmationEmailStatus === 'failed' ||
+        a.clientConfirmationEmailStatus === 'failed'
+    ).length;
+    const remindersScheduled = appointments.filter(
+      (a) => a.adminReminderStatus === 'scheduled' || a.clientReminderStatus === 'scheduled'
+    ).length;
+    const remindersSent = appointments.filter(
+      (a) => a.adminReminderStatus === 'sent' || a.clientReminderStatus === 'sent'
+    ).length;
+    const remindersFailed = appointments.filter(
+      (a) => a.adminReminderStatus === 'failed' || a.clientReminderStatus === 'failed'
+    ).length;
+    return {
+      meetGenerated,
+      meetFailed,
+      confirmationsSent,
+      confirmationsFailed,
+      remindersScheduled,
+      remindersSent,
+      remindersFailed,
+    };
+  }, [appointments]);
+
   const renderAppointmentsTable = (rows: DashboardAppointment[]) => (
     <div className="rounded-2xl border border-white/10 bg-white/[0.03] overflow-hidden">
-      <div className="overflow-x-auto">
+      {/* Mobile / Small Tablet Card Layout */}
+      <div className="divide-y divide-white/10 lg:hidden">
+        {rows.length === 0 ? (
+          <p className="px-4 py-10 text-center text-xs text-zinc-500">
+            No appointments match your current filter.
+          </p>
+        ) : (
+          rows.map((app) => {
+            const meetUrl = app.googleMeetLink || app.meetingLink;
+            const hasRealMeet = app.meetingType === 'online' && isRealMeetUrl(meetUrl);
+            const meetBadge = getMeetStatusLabel(app);
+            const emailOk =
+              app.clientConfirmationEmailStatus === 'sent' &&
+              app.adminConfirmationEmailStatus === 'sent';
+            const reminderBadge = getShortDeliveryBadge(app.clientReminderStatus);
+
+            return (
+              <div key={app.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono text-[11px] font-bold text-[#C4A5FF]">
+                      {app.referenceNumber}
+                    </span>
+                    <p className="text-sm font-extrabold text-white truncate">
+                      {app.client?.fullName || 'Client'}
+                    </p>
+                    <p className="text-[11px] text-zinc-400 truncate">{app.client?.email}</p>
+                    <p className="text-[11px] font-mono text-zinc-500">{app.client?.phone}</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-extrabold ${
+                      STATUS_BADGE[app.status]
+                    }`}
+                  >
+                    {app.status}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-black/40 p-3 text-[11px]">
+                  <div>
+                    <p className="text-zinc-500">Purpose / Service</p>
+                    <p className="font-semibold text-zinc-200 truncate">
+                      {app.serviceName || app.serviceId}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-zinc-500">Date &amp; Time</p>
+                    <p className="font-mono font-bold text-white">
+                      {app.appointmentDate}
+                    </p>
+                    <p className="font-mono text-zinc-400">
+                      {app.startTime}–{app.endTime} EAT
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-white/10 bg-black/30 p-3 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 font-bold text-zinc-300">
+                      <Video className="h-3.5 w-3.5 text-[#C4A5FF]" />
+                      Google Meet
+                    </span>
+                    <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${meetBadge.tone}`}>
+                      {meetBadge.text}
+                    </span>
+                  </div>
+                  {hasRealMeet && (
+                    <p className="font-mono text-[11px] text-[#C4A5FF] break-all">{meetUrl}</p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[10px]">
+                    <span
+                      className={`rounded-md border px-2 py-0.5 font-bold ${
+                        emailOk
+                          ? 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10'
+                          : 'text-amber-300 border-amber-500/30 bg-amber-500/10'
+                      }`}
+                    >
+                      Emails: {emailOk ? 'Sent' : app.clientConfirmationEmailStatus === 'failed' || app.adminConfirmationEmailStatus === 'failed' ? 'Failed' : 'Pending'}
+                    </span>
+                    <span className={`rounded-md border px-2 py-0.5 font-bold ${reminderBadge.cls}`}>
+                      24h Reminder: {reminderBadge.label}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {hasRealMeet && (
+                    <>
+                      <a
+                        href={meetUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7137D8] px-3 py-2.5 text-[11px] font-extrabold text-white hover:bg-[#5E28C2]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>JOIN GOOGLE MEET</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyMeetLink(app.id, meetUrl!)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-[11px] font-bold text-zinc-200 hover:bg-white/15 cursor-pointer"
+                      >
+                        {copiedId === app.id ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedId === app.id ? 'Copied' : 'Copy Link'}</span>
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setDetailApp(app)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-[11px] font-bold text-zinc-200 hover:bg-white/15 cursor-pointer"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>Meeting Details</span>
+                  </button>
+                  {app.status !== 'APPROVED' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleAppointmentAction(
+                          app.id,
+                          { action: 'approve' },
+                          `Approved ${app.referenceNumber}.`
+                        )
+                      }
+                      className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600/90 px-3 py-2.5 text-[11px] font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Approve</span>
+                    </button>
+                  )}
+                  {app.status !== 'REJECTED' && (
+                    <button
+                      type="button"
+                      onClick={() => setRejectTarget(app)}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#E5092F]/90 px-3 py-2.5 text-[11px] font-bold text-white hover:bg-[#E5092F] cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Reject</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop / Laptop Table Layout */}
+      <div className="hidden lg:block overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-white/10 bg-black/50 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-              <th className="px-4 py-3.5">Reference</th>
-              <th className="px-4 py-3.5">Client</th>
-              <th className="px-4 py-3.5">Service</th>
-              <th className="px-4 py-3.5">Date & Time</th>
-              <th className="px-4 py-3.5">Type</th>
+              <th className="px-4 py-3.5">Client &amp; Contact</th>
+              <th className="px-4 py-3.5">Purpose</th>
+              <th className="px-4 py-3.5">Date &amp; Time</th>
               <th className="px-4 py-3.5">Status</th>
-              <th className="px-4 py-3.5 text-right">Quick Actions</th>
+              <th className="px-4 py-3.5">Google Meet &amp; Alerts</th>
+              <th className="px-4 py-3.5 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/10">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-zinc-500">
+                <td colSpan={6} className="px-4 py-12 text-center text-zinc-500">
                   No appointments match your current filter.
                 </td>
               </tr>
             ) : (
-              rows.map((app) => (
-                <tr key={app.id} className="hover:bg-white/[0.03] transition-colors">
-                  <td className="px-4 py-3.5 font-mono font-bold text-[#C4A5FF] whitespace-nowrap">
-                    {app.referenceNumber}
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <p className="font-bold text-white">{app.client?.fullName || 'Client'}</p>
-                    <p className="text-[11px] text-zinc-400">{app.client?.email}</p>
-                    <p className="text-[11px] font-mono text-zinc-500">{app.client?.phone}</p>
-                  </td>
-                  <td className="px-4 py-3.5 text-zinc-200">{app.serviceName || app.serviceId}</td>
-                  <td className="px-4 py-3.5 font-mono whitespace-nowrap">
-                    <p className="font-bold text-white">{app.appointmentDate}</p>
-                    <p className="text-[11px] text-zinc-400">
-                      {app.startTime}–{app.endTime} EAT
-                    </p>
-                  </td>
-                  <td className="px-4 py-3.5 uppercase font-semibold text-zinc-300">
-                    {app.meetingType}
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <span
-                      className={`inline-block rounded-md border px-2.5 py-1 text-[10px] font-extrabold ${
-                        STATUS_BADGE[app.status]
-                      }`}
-                    >
-                      {app.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3.5 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      {app.status !== 'APPROVED' && (
-                        <button
-                          type="button"
-                          title="Approve directly"
-                          onClick={() =>
-                            void handleAppointmentAction(
-                              app.id,
-                              { action: 'approve' },
-                              `Approved ${app.referenceNumber}.`
-                            )
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/90 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-500 cursor-pointer"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          <span className="hidden sm:inline">Approve</span>
-                        </button>
-                      )}
-                      {app.status !== 'REJECTED' && (
-                        <button
-                          type="button"
-                          title="Reject directly"
-                          onClick={() => setRejectTarget(app)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#E5092F]/90 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#E5092F] cursor-pointer"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                          <span className="hidden sm:inline">Reject</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setDetailApp(app)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-zinc-200 hover:bg-white/15 cursor-pointer"
+              rows.map((app) => {
+                const meetUrl = app.googleMeetLink || app.meetingLink;
+                const hasRealMeet = app.meetingType === 'online' && isRealMeetUrl(meetUrl);
+                const meetBadge = getMeetStatusLabel(app);
+                const adminEmailBadge = getShortDeliveryBadge(app.adminConfirmationEmailStatus);
+                const clientEmailBadge = getShortDeliveryBadge(app.clientConfirmationEmailStatus);
+                const reminderBadge = getShortDeliveryBadge(app.clientReminderStatus);
+
+                return (
+                  <tr key={app.id} className="hover:bg-white/[0.03] transition-colors align-top">
+                    <td className="px-4 py-3.5">
+                      <span className="font-mono text-[10px] font-bold text-[#C4A5FF] block">
+                        {app.referenceNumber}
+                      </span>
+                      <p className="font-bold text-white">{app.client?.fullName || 'Client'}</p>
+                      <p className="text-[11px] text-zinc-400">{app.client?.email}</p>
+                      <p className="text-[11px] font-mono text-zinc-500">{app.client?.phone}</p>
+                    </td>
+                    <td className="px-4 py-3.5 text-zinc-200 max-w-[190px]">
+                      <p className="font-semibold">{app.serviceName || app.serviceId}</p>
+                      <p className="text-[10px] uppercase text-zinc-500 mt-0.5">{app.meetingType}</p>
+                    </td>
+                    <td className="px-4 py-3.5 font-mono whitespace-nowrap">
+                      <p className="font-bold text-white">{app.appointmentDate}</p>
+                      <p className="text-[11px] text-zinc-400">
+                        {app.startTime}–{app.endTime} EAT
+                      </p>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`inline-block rounded-md border px-2.5 py-1 text-[10px] font-extrabold ${
+                          STATUS_BADGE[app.status]
+                        }`}
                       >
-                        <Eye className="h-3.5 w-3.5" />
-                        <span>Manage</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+                        {app.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 space-y-1.5 min-w-[230px]">
+                      <span
+                        className={`inline-block rounded-md border px-2 py-0.5 text-[10px] font-bold ${meetBadge.tone}`}
+                      >
+                        {meetBadge.text}
+                      </span>
+                      {hasRealMeet && (
+                        <p className="font-mono text-[11px] text-[#C4A5FF] truncate max-w-[230px]" title={meetUrl}>
+                          {meetUrl}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-1 text-[10px]">
+                        <span className={`rounded border px-1.5 py-0.5 font-semibold ${adminEmailBadge.cls}`}>
+                          Admin Email: {adminEmailBadge.label}
+                        </span>
+                        <span className={`rounded border px-1.5 py-0.5 font-semibold ${clientEmailBadge.cls}`}>
+                          Client Email: {clientEmailBadge.label}
+                        </span>
+                        <span className={`rounded border px-1.5 py-0.5 font-semibold ${reminderBadge.cls}`}>
+                          24h Reminder: {reminderBadge.label}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-right">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5 max-w-[270px]">
+                        {hasRealMeet && (
+                          <>
+                            <a
+                              href={meetUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#7137D8] px-2.5 py-1.5 text-[10px] font-extrabold text-white hover:bg-[#5E28C2] whitespace-nowrap"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              <span>JOIN GOOGLE MEET</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyMeetLink(app.id, meetUrl!)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[10px] font-bold text-zinc-200 hover:bg-white/15 cursor-pointer whitespace-nowrap"
+                            >
+                              {copiedId === app.id ? (
+                                <Check className="h-3 w-3 text-emerald-400" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              <span>{copiedId === app.id ? 'COPIED' : 'COPY LINK'}</span>
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setDetailApp(app)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[10px] font-bold text-zinc-200 hover:bg-white/15 cursor-pointer whitespace-nowrap"
+                        >
+                          <Eye className="h-3 w-3" />
+                          <span>MEETING DETAILS</span>
+                        </button>
+                        {app.status !== 'APPROVED' && (
+                          <button
+                            type="button"
+                            title="Approve directly"
+                            onClick={() =>
+                              void handleAppointmentAction(
+                                app.id,
+                                { action: 'approve' },
+                                `Approved ${app.referenceNumber}.`
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/90 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                          >
+                            <Check className="h-3 w-3" />
+                            <span>Approve</span>
+                          </button>
+                        )}
+                        {app.status !== 'REJECTED' && (
+                          <button
+                            type="button"
+                            title="Reject directly"
+                            onClick={() => setRejectTarget(app)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#E5092F]/90 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-[#E5092F] cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                            <span>Reject</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
@@ -863,7 +1236,95 @@ export default function AdminDashboardClient({
                 ))}
               </div>
 
-              {/* Recent Appointment Requests (Direct 1-click Approve/Reject) */}
+              {/* Google Meet & Automated Notification Monitoring */}
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
+                      <Bell className="h-4 w-4 text-[#C4A5FF]" />
+                      <span>Meeting &amp; Notification Monitoring</span>
+                    </h2>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      Timezone: <span className="font-mono text-zinc-200">{emailStatus.timezone}</span> · Admin Alerts:{' '}
+                      <span className="font-mono text-zinc-200">{emailStatus.adminEmail}</span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('diagnostics')}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-zinc-200 hover:bg-white/10 cursor-pointer"
+                    >
+                      <Activity className="h-3.5 w-3.5 text-[#C4A5FF]" />
+                      <span>Open Diagnostics</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={runningReminders}
+                      onClick={() => void handleRunReminderCheck()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#7137D8] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#5E28C2] disabled:opacity-60 cursor-pointer"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${runningReminders ? 'animate-spin' : ''}`} />
+                      <span>{runningReminders ? 'Checking...' : 'Run 24h Reminder Check'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div className="rounded-xl border border-white/10 bg-black/40 p-3.5 space-y-1">
+                    <p className="flex items-center gap-1.5 font-bold text-zinc-200">
+                      <Video className="h-3.5 w-3.5 text-[#C4A5FF]" />
+                      Google Meet Automation
+                    </p>
+                    <p
+                      className={`text-[11px] font-bold ${
+                        calendarStatus.serverConfigured ? 'text-emerald-300' : 'text-amber-300'
+                      }`}
+                    >
+                      {calendarStatus.serverConfigured
+                        ? 'Server OAuth Configured (Auto-Meet Ready)'
+                        : 'Pending GOOGLE_REFRESH_TOKEN in Server Env'}
+                    </p>
+                    <p className="text-[11px] text-zinc-400 font-mono">
+                      Generated: {monitoringSummary.meetGenerated} · Failed: {monitoringSummary.meetFailed}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-white/10 bg-black/40 p-3.5 space-y-1">
+                    <p className="flex items-center gap-1.5 font-bold text-zinc-200">
+                      <Mail className="h-3.5 w-3.5 text-emerald-400" />
+                      Confirmation Emails
+                    </p>
+                    <p
+                      className={`text-[11px] font-bold ${
+                        emailStatus.configured ? 'text-emerald-300' : 'text-amber-300'
+                      }`}
+                    >
+                      {emailStatus.configured
+                        ? `Active (${emailStatus.provider.toUpperCase()}${emailStatus.host ? ` · ${emailStatus.host}` : ''})`
+                        : 'Pending SMTP / EMAIL_* Credentials'}
+                    </p>
+                    <p className="text-[11px] text-zinc-400 font-mono">
+                      Both Sent: {monitoringSummary.confirmationsSent} · Failed: {monitoringSummary.confirmationsFailed}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-white/10 bg-black/40 p-3.5 space-y-1">
+                    <p className="flex items-center gap-1.5 font-bold text-zinc-200">
+                      <Clock className="h-3.5 w-3.5 text-sky-400" />
+                      24-Hour Reminders
+                    </p>
+                    <p className="text-[11px] font-bold text-[#C4A5FF]">
+                      Scheduled via Hostinger Cron (/api/cron/reminders)
+                    </p>
+                    <p className="text-[11px] text-zinc-400 font-mono">
+                      Scheduled: {monitoringSummary.remindersScheduled} · Sent: {monitoringSummary.remindersSent} · Failed: {monitoringSummary.remindersFailed}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Recent Appointment Requests */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-extrabold text-white">
@@ -1038,6 +1499,17 @@ export default function AdminDashboardClient({
             <AvailabilitySettingsPanel
               settings={settings}
               onRefreshData={refreshAllData}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'diagnostics' && (
+            <DiagnosticsPanel
+              appointments={appointments}
+              calendarStatus={calendarStatus}
+              emailStatus={emailStatus}
+              onOpenAppointment={(app) => setDetailApp(app)}
+              onRefreshDashboard={refreshAllData}
               onToast={showToast}
             />
           )}

@@ -19,6 +19,7 @@ export type DashboardTab =
   | 'clients'
   | 'services'
   | 'availability'
+  | 'diagnostics'
   | 'profile'
   | 'security';
 
@@ -56,6 +57,16 @@ export interface DashboardService {
   isActive: boolean;
 }
 
+export type GoogleMeetStatus = 'generated' | 'failed' | 'pending' | 'not_applicable';
+export type DeliveryEmailStatus = 'sent' | 'failed' | 'pending' | 'skipped';
+export type ReminderDeliveryStatus =
+  | 'scheduled'
+  | 'sent'
+  | 'failed'
+  | 'skipped'
+  | 'cancelled'
+  | 'pending';
+
 export interface DashboardAppointment {
   id: string;
   referenceNumber: string;
@@ -67,10 +78,27 @@ export interface DashboardAppointment {
   startTime: string;
   endTime: string;
   timezone: string;
+  appointmentTimezone?: string;
   meetingType: 'online' | 'physical';
   meetingLink?: string;
   meetingLocation?: string;
   googleEventId?: string;
+  googleMeetLink?: string;
+  googleCalendarEventId?: string;
+  googleMeetConferenceId?: string;
+  googleMeetStatus?: GoogleMeetStatus;
+  googleMeetError?: string;
+  adminConfirmationEmailStatus?: DeliveryEmailStatus;
+  clientConfirmationEmailStatus?: DeliveryEmailStatus;
+  adminConfirmationEmailError?: string;
+  clientConfirmationEmailError?: string;
+  adminReminderStatus?: ReminderDeliveryStatus;
+  clientReminderStatus?: ReminderDeliveryStatus;
+  adminReminderError?: string;
+  clientReminderError?: string;
+  adminReminderSentAt?: string | null;
+  clientReminderSentAt?: string | null;
+  reminderScheduledAt?: string | null;
   status: AppointmentStatus;
   budgetRange?: string;
   projectDescription?: string;
@@ -83,6 +111,7 @@ export interface DashboardAppointment {
   rejectionReason?: string | null;
   createdAt: string;
   updatedAt: string;
+  appointmentUpdatedAt?: string;
 }
 
 export interface DashboardSettings {
@@ -122,6 +151,8 @@ export interface NotificationLogItem {
   notificationType: string;
   status: 'sent' | 'failed' | 'skipped';
   errorMessage?: string;
+  attempts?: number;
+  lastAttemptAt?: string;
   sentAt: string;
 }
 
@@ -146,9 +177,27 @@ export interface ActivityLogItem {
 
 export interface CalendarStatusInfo {
   oauthConfigured: boolean;
+  serverConfigured?: boolean;
   connected: boolean;
+  calendarId?: string;
   calendarEmail?: string;
+  missingEnvVars?: string[];
   updatedAt?: string;
+}
+
+export interface EmailStatusInfo {
+  configured: boolean;
+  provider: 'resend' | 'smtp' | 'none';
+  adminEmail: string;
+  host?: string;
+  port?: number;
+  secure?: boolean;
+  userConfigured?: boolean;
+  passwordConfigured?: boolean;
+  smtpUser?: string;
+  resendIgnored?: boolean;
+  timezone: string;
+  missingEnvVars?: string[];
 }
 
 export interface GoogleCalendarEventItem {

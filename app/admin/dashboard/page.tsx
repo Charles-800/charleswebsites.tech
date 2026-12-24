@@ -16,6 +16,7 @@ import {
   getNairobiDateTimeParts,
   getNotificationLogs,
 } from '@/lib/server/appointmentStore';
+import { getEmailTransportStatus } from '@/lib/server/emailService';
 import { getGoogleCalendarStatus } from '@/lib/server/googleCalendar';
 import { listChatLeads } from '@/lib/server/chatLeadsStore';
 import AdminDashboardClient from './AdminDashboardClient';
@@ -46,6 +47,7 @@ const VALID_TABS: DashboardTab[] = [
   'clients',
   'services',
   'availability',
+  'diagnostics',
   'profile',
   'security',
 ];
@@ -53,7 +55,7 @@ const VALID_TABS: DashboardTab[] = [
 export default async function AdminDashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; appointment?: string }>;
 }) {
   const auth = await getAdminSessionFromRequest();
   if (!auth) {
@@ -65,6 +67,10 @@ export default async function AdminDashboardPage({
     sp.tab && VALID_TABS.includes(sp.tab as DashboardTab)
       ? (sp.tab as DashboardTab)
       : 'overview';
+  const initialAppointmentId =
+    typeof sp.appointment === 'string' && sp.appointment.trim()
+      ? sp.appointment.trim()
+      : undefined;
 
   const [
     admins,
@@ -97,10 +103,12 @@ export default async function AdminDashboardPage({
   ]);
 
   const todayNairobi = getNairobiDateTimeParts().dateStr;
+  const emailStatus = getEmailTransportStatus();
 
   return (
     <AdminDashboardClient
       initialTab={initialTab}
+      initialAppointmentId={initialAppointmentId}
       initialAdmin={auth.admin}
       initialAdmins={admins}
       initialAppointments={appointments}
@@ -115,6 +123,7 @@ export default async function AdminDashboardPage({
       currentSessionId={auth.session.id}
       initialActivityLogs={activityLogs}
       initialCalendarStatus={calendarStatus}
+      initialEmailStatus={emailStatus}
       initialChatLeads={chatLeads}
       todayNairobi={todayNairobi}
     />

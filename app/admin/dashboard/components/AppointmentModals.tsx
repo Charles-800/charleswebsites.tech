@@ -13,8 +13,77 @@ import {
   Video,
   MapPin,
   Plus,
+  Copy,
+  ExternalLink,
+  RefreshCw,
+  Mail,
+  Bell,
 } from 'lucide-react';
 import type { DashboardAppointment, DashboardService } from '../types';
+
+function isValidMeetUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  const lower = trimmed.toLowerCase();
+  if (
+    !trimmed ||
+    lower === 'https://meet.google.com' ||
+    lower === 'https://meet.google.com/' ||
+    lower === 'https://meet.google.com/new' ||
+    lower.startsWith('https://meet.google.com/new?')
+  ) {
+    return false;
+  }
+  return /^https:\/\//i.test(trimmed);
+}
+
+function formatStatusLabel(status?: string, isReminder = false): { text: string; tone: string } {
+  switch (status) {
+    case 'generated':
+      return { text: 'Successfully generated', tone: 'text-emerald-300 border-emerald-500/35 bg-emerald-500/15' };
+    case 'sent':
+      return {
+        text: isReminder ? 'Reminder sent' : 'Email sent',
+        tone: 'text-emerald-300 border-emerald-500/35 bg-emerald-500/15',
+      };
+    case 'scheduled':
+      return {
+        text: 'Reminder scheduled',
+        tone: 'text-[#C4A5FF] border-[#7137D8]/40 bg-[#7137D8]/15',
+      };
+    case 'failed':
+      return {
+        text: 'Failed – Retry available',
+        tone: 'text-rose-300 border-rose-500/35 bg-rose-500/15',
+      };
+    case 'cancelled':
+      return { text: 'Cancelled', tone: 'text-zinc-400 border-zinc-600/40 bg-zinc-500/10' };
+    case 'skipped':
+      return {
+        text: isReminder ? 'Skipped (<24h / passed)' : 'Skipped',
+        tone: 'text-zinc-400 border-zinc-600/40 bg-zinc-500/10',
+      };
+    case 'not_applicable':
+      return { text: 'Physical meeting', tone: 'text-zinc-400 border-zinc-600/40 bg-zinc-500/10' };
+    default:
+      return { text: 'Pending', tone: 'text-amber-300 border-amber-500/35 bg-amber-500/15' };
+  }
+}
+
+function formatNairobiDateTime(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return '—';
+  return `${new Intl.DateTimeFormat('en-KE', {
+    timeZone: 'Africa/Nairobi',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d)} EAT`;
+}
 
 export function AppointmentDetailModal({
   appointment,
@@ -35,15 +104,23 @@ export function AppointmentDetailModal({
   onOpenRejectDialog: (app: DashboardAppointment) => void;
   onOpenRescheduleDialog: (app: DashboardAppointment) => void;
 }) {
+  const activeMeetUrl = appointment.googleMeetLink || appointment.meetingLink;
+  const hasRealMeet = appointment.meetingType === 'online' && isValidMeetUrl(activeMeetUrl);
   const [notes, setNotes] = useState(appointment.adminNotes || '');
-  const [meetingLinkInput, setMeetingLinkInput] = useState(
-    appointment.meetingLink && appointment.meetingLink !== 'https://meet.google.com/new'
-      ? appointment.meetingLink
-      : ''
-  );
+  const [meetingLinkInput, setMeetingLinkInput] = useState(hasRealMeet ? activeMeetUrl || '' : '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmCancelCalendar, setConfirmCancelCalendar] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const handleCopy = async () => {
+    if (!hasRealMeet || !activeMeetUrl) return;
+    try {
+      await navigator.clipboard.writeText(activeMeetUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {}
+  };
 
   const run = async (payload: Record<string, unknown>, msg: string) => {
     setBusy(true);
@@ -128,36 +205,225 @@ export function AppointmentDetailModal({
           </div>
         </div>
 
-        <div className="rounded-xl border border-white/10 bg-black/40 p-4 space-y-2 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="font-bold text-zinc-300 flex items-center gap-1.5">
+        <div className="rounded-xl border border-white/10 bg-black/40 p-4 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-zinc-200 flex items-center gap-1.5">
               {appointment.meetingType === 'online' ? (
                 <Video className="h-4 w-4 text-[#C4A5FF]" />
               ) : (
                 <MapPin className="h-4 w-4 text-[#E5092F]" />
               )}
-              {appointment.meetingType === 'online' ? 'Online Consultation' : 'Physical Meeting'}
+              {appointment.meetingType === 'online' ? 'Online Consultation (Google Meet)' : 'Physical Meeting'}
             </span>
             <span className="rounded-md border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold">
               {appointment.status}
             </span>
           </div>
+
           {appointment.meetingType === 'online' ? (
-            <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">
-                Google Meet Link (optional override)
-              </label>
-              <input
-                type="url"
-                value={meetingLinkInput}
-                onChange={(e) => setMeetingLinkInput(e.target.value)}
-                placeholder="https://meet.google.com/..."
-                className="w-full rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-xs text-white"
-              />
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-zinc-400">Google Meet Link Status</span>
+                <span
+                  className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                    formatStatusLabel(
+                      hasRealMeet ? 'generated' : appointment.googleMeetStatus || 'pending'
+                    ).tone
+                  }`}
+                >
+                  {
+                    formatStatusLabel(
+                      hasRealMeet ? 'generated' : appointment.googleMeetStatus || 'pending'
+                    ).text
+                  }
+                </span>
+              </div>
+
+              {hasRealMeet && activeMeetUrl ? (
+                <div className="space-y-2 rounded-xl border border-[#7137D8]/35 bg-[#7137D8]/10 p-3">
+                  <p className="font-mono text-[11px] text-[#C4A5FF] break-all">{activeMeetUrl}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={activeMeetUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#7137D8] px-3 py-2 text-[11px] font-extrabold text-white hover:bg-[#5E28C2]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>JOIN GOOGLE MEET</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/15 cursor-pointer"
+                    >
+                      {copiedLink ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      <span>{copiedLink ? 'COPIED' : 'COPY MEETING LINK'}</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3">
+                  <p className="text-[11px] text-amber-200 leading-relaxed">
+                    {appointment.googleMeetError ||
+                      'No unique Google Meet link has been generated yet for this appointment.'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(
+                        { action: 'retry_meet' },
+                        `Generated Google Meet link for ${appointment.referenceNumber}.`
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#7137D8] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#5E28C2] disabled:opacity-60 cursor-pointer"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+                    <span>Retry Google Meet Generation</span>
+                  </button>
+                </div>
+              )}
+
+              {(appointment.googleCalendarEventId || appointment.googleMeetConferenceId) && (
+                <p className="text-[10px] font-mono text-zinc-500 break-all">
+                  {appointment.googleCalendarEventId
+                    ? `Calendar Event: ${appointment.googleCalendarEventId}`
+                    : ''}
+                  {appointment.googleMeetConferenceId
+                    ? ` · Conference ID: ${appointment.googleMeetConferenceId}`
+                    : ''}
+                </p>
+              )}
+
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">
+                  Manual Meet Link Override (optional)
+                </label>
+                <input
+                  type="url"
+                  value={meetingLinkInput}
+                  onChange={(e) => setMeetingLinkInput(e.target.value)}
+                  placeholder="https://meet.google.com/abc-defg-hij"
+                  className="w-full rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-xs text-white"
+                />
+              </div>
             </div>
           ) : (
             <p className="text-zinc-300">{appointment.meetingLocation}</p>
           )}
+        </div>
+
+        {/* Notification & 24-Hour Reminder Monitoring Panel */}
+        <div className="rounded-xl border border-white/10 bg-black/40 p-4 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-bold text-zinc-200 flex items-center gap-1.5">
+              <Bell className="h-4 w-4 text-[#C4A5FF]" />
+              <span>Email &amp; 24-Hour Reminder Monitoring</span>
+            </p>
+            <span className="text-[10px] font-mono text-zinc-400">
+              Reminder Due: {formatNairobiDateTime(appointment.reminderScheduledAt)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {(
+              [
+                {
+                  key: 'admin_confirmation',
+                  label: 'Admin Confirmation Email',
+                  status: appointment.adminConfirmationEmailStatus,
+                  error: appointment.adminConfirmationEmailError,
+                  isReminder: false,
+                },
+                {
+                  key: 'client_confirmation',
+                  label: 'Client Confirmation Email',
+                  status: appointment.clientConfirmationEmailStatus,
+                  error: appointment.clientConfirmationEmailError,
+                  isReminder: false,
+                },
+                {
+                  key: 'admin_reminder',
+                  label: 'Admin 24h Reminder',
+                  status: appointment.adminReminderStatus,
+                  error: appointment.adminReminderError,
+                  sentAt: appointment.adminReminderSentAt,
+                  isReminder: true,
+                },
+                {
+                  key: 'client_reminder',
+                  label: 'Client 24h Reminder',
+                  status: appointment.clientReminderStatus,
+                  error: appointment.clientReminderError,
+                  sentAt: appointment.clientReminderSentAt,
+                  isReminder: true,
+                },
+              ] as Array<{
+                key: 'admin_confirmation' | 'client_confirmation' | 'admin_reminder' | 'client_reminder';
+                label: string;
+                status?: string;
+                error?: string;
+                sentAt?: string | null;
+                isReminder: boolean;
+              }>
+            ).map((item) => {
+              const badge = formatStatusLabel(item.status, item.isReminder);
+              const canRetry =
+                item.status !== 'sent' &&
+                item.status !== 'cancelled' &&
+                (!item.isReminder ||
+                  (appointment.status !== 'CANCELLED' &&
+                    appointment.status !== 'REJECTED' &&
+                    appointment.status !== 'COMPLETED'));
+              return (
+                <div
+                  key={item.key}
+                  className="rounded-lg border border-white/10 bg-white/[0.02] p-3 space-y-1.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-semibold text-zinc-200 flex items-center gap-1 text-[11px]">
+                      <Mail className="h-3 w-3 text-zinc-400 shrink-0" />
+                      {item.label}
+                    </span>
+                  </div>
+                  <span
+                    className={`inline-block rounded-md border px-2 py-0.5 text-[10px] font-bold ${badge.tone}`}
+                  >
+                    {badge.text}
+                  </span>
+                  {item.sentAt && (
+                    <p className="text-[10px] font-mono text-zinc-400">
+                      Sent: {formatNairobiDateTime(item.sentAt)}
+                    </p>
+                  )}
+                  {item.error && item.status === 'failed' && (
+                    <p className="text-[10px] text-rose-300/90 break-words">{item.error}</p>
+                  )}
+                  {canRetry && (item.status === 'failed' || item.status === 'pending') && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(
+                          { action: 'retry_email', notificationType: item.key },
+                          `Sent ${item.label.toLowerCase()} for ${appointment.referenceNumber}.`
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-white/15 disabled:opacity-60 cursor-pointer"
+                    >
+                      <RefreshCw className="h-2.5 w-2.5" />
+                      <span>{item.status === 'failed' ? 'Retry Send' : 'Send Now'}</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {appointment.projectDescription && (
@@ -288,7 +554,8 @@ export function AppointmentDetailModal({
             </p>
             <p className="text-zinc-300">
               Cancelling <span className="font-mono">{appointment.referenceNumber}</span> will also
-              delete the linked event from your connected Google Calendar and notify the attendee.
+              delete the linked event from Google Calendar (when configured) and stop any pending
+              24-hour reminder emails.
             </p>
             <div className="flex flex-wrap gap-2">
               <button
@@ -484,10 +751,9 @@ export function RescheduleDialog({
       >
         <h3 className="text-lg font-extrabold">Reschedule Appointment</h3>
         <p className="text-xs text-zinc-400">
-          {appointment.referenceNumber} · {appointment.client?.fullName}
-          {appointment.googleEventId && googleAccessToken
-            ? ' — Confirming will update the linked Google Calendar event.'
-            : ''}
+          {appointment.referenceNumber} · {appointment.client?.fullName} — Confirming updates the
+          Google Calendar event (when connected) and recalculates both 24-hour reminder emails so
+          the old reminder will not send.
         </p>
         <div>
           <label className="block text-xs font-bold uppercase text-zinc-400 mb-1.5">

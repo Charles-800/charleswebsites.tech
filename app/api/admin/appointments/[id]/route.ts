@@ -9,7 +9,10 @@ import {
   getAppointmentById,
   rejectAppointment,
   rescheduleAppointment,
+  retryAppointmentNotification,
+  retryGoogleMeetGeneration,
   updateAppointmentNotes,
+  type RetryNotificationType,
 } from '@/lib/server/appointmentStore';
 import { extractBearerToken } from '@/lib/server/googleCalendar';
 import { isAllowedOrigin } from '@/lib/server/security';
@@ -111,6 +114,29 @@ export async function PATCH(
 
     if (action === 'notes' || body.adminNotes !== undefined) {
       const updated = await updateAppointmentNotes(id, adminId, String(body.adminNotes || ''));
+      return NextResponse.json({ ok: true, appointment: updated });
+    }
+
+    if (action === 'retry_meet') {
+      const updated = await retryGoogleMeetGeneration(id, adminId, googleAccessToken);
+      return NextResponse.json({ ok: true, appointment: updated });
+    }
+
+    if (action === 'retry_email') {
+      const validTypes: RetryNotificationType[] = [
+        'admin_confirmation',
+        'client_confirmation',
+        'admin_reminder',
+        'client_reminder',
+      ];
+      const notificationType = String(body.notificationType || '') as RetryNotificationType;
+      if (!validTypes.includes(notificationType)) {
+        return NextResponse.json(
+          { ok: false, error: 'Invalid notificationType for email retry.' },
+          { status: 400 }
+        );
+      }
+      const updated = await retryAppointmentNotification(id, adminId, notificationType);
       return NextResponse.json({ ok: true, appointment: updated });
     }
 

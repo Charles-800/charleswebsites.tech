@@ -20,3 +20,6 @@ npm-debug.log*
 
 # Runtime lead submissions (contains visitor PII)
 data/inquiries.json
+
+# Encrypted Google OAuth tokens (runtime fallback when MySQL is not configured)
+data/google_oauth_tokens.json

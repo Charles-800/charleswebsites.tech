@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSessionFromRequest, logAdminActivity } from '@/lib/server/adminAuth';
 import { getNotificationLogs, runReminderJob } from '@/lib/server/appointmentStore';
+import { getEmailTransportStatus } from '@/lib/server/emailService';
+import { getGoogleCalendarStatus } from '@/lib/server/googleCalendar';
 import { isAllowedOrigin } from '@/lib/server/security';
 
 export async function GET(req: NextRequest) {
@@ -9,8 +11,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 
-  const notifications = await getNotificationLogs(120);
-  return NextResponse.json({ ok: true, notifications });
+  const [notifications, calendarStatus] = await Promise.all([
+    getNotificationLogs(120),
+    getGoogleCalendarStatus(),
+  ]);
+  const emailStatus = getEmailTransportStatus();
+
+  return NextResponse.json({
+    ok: true,
+    notifications,
+    emailStatus,
+    calendarStatus,
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -26,8 +38,17 @@ export async function POST(req: NextRequest) {
   await logAdminActivity(
     auth.admin.id,
     'REMINDERS_TRIGGERED',
-    `Ran reminder check manually: checked ${summary.checked}, sent 24h=${summary.sent24h}, sent 1h=${summary.sent1h}.`
+    `Ran 24h reminder check manually: checked ${summary.checked}, admin24h=${summary.sentAdmin24h}, client24h=${summary.sentClient24h}, failed=${summary.failed}, skipped=${summary.skipped}.`
   );
-  const notifications = await getNotificationLogs(120);
-  return NextResponse.json({ ok: true, summary, notifications });
+  const [notifications, calendarStatus] = await Promise.all([
+    getNotificationLogs(120),
+    getGoogleCalendarStatus(),
+  ]);
+  return NextResponse.json({
+    ok: true,
+    summary,
+    notifications,
+    emailStatus: getEmailTransportStatus(),
+    calendarStatus,
+  });
 }

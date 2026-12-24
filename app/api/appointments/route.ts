@@ -161,6 +161,12 @@ export async function POST(request: NextRequest) {
           endTime: appointment.endTime,
           timezone: appointment.timezone,
           meetingType: appointment.meetingType,
+          meetingLink:
+            appointment.googleMeetStatus === 'generated' && appointment.googleMeetLink
+              ? appointment.googleMeetLink
+              : undefined,
+          googleMeetReady: appointment.googleMeetStatus === 'generated',
+          confirmationEmailSent: appointment.clientConfirmationEmailStatus === 'sent',
           meetingLocation: appointment.meetingLocation,
           status: appointment.status,
           createdAt: appointment.createdAt,
