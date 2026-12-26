@@ -135,14 +135,93 @@ export interface DashboardAppointment {
   appointmentUpdatedAt?: string;
 }
 
+export interface TimeRange {
+  start: string;
+  end: string;
+}
+
+export interface BreakRange extends TimeRange {
+  label?: string;
+}
+
+export interface DaySchedule {
+  enabled: boolean;
+  sessions: TimeRange[];
+  breaks: BreakRange[];
+}
+
+export type WeeklySchedule = Record<string, DaySchedule>;
+
+export interface SpecialDateOverrideItem {
+  id: string;
+  overrideDate: string;
+  mode: 'blocked' | 'custom_hours';
+  category: 'blocked' | 'holiday' | 'vacation' | 'custom';
+  label: string;
+  sessions: TimeRange[];
+  breaks: BreakRange[];
+  reason?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AnnualHolidayItem {
+  id: string;
+  month: number;
+  day: number;
+  name: string;
+  reason?: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface VacationPeriodItem {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  reason?: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface AvailabilityConflictItem {
+  appointmentId: string;
+  referenceNumber: string;
+  clientName: string;
+  clientEmail: string;
+  clientPhone: string;
+  appointmentTitle?: string;
+  appointmentSource?: AppointmentSource;
+  appointmentDate: string;
+  startTime: string;
+  endTime: string;
+  status: AppointmentStatus;
+  category:
+    | 'non_working_day'
+    | 'outside_hours'
+    | 'during_break'
+    | 'blocked_date'
+    | 'holiday'
+    | 'vacation'
+    | 'blocked_slot';
+  reason: string;
+}
+
 export interface DashboardSettings {
   workingDays: number[];
   startHour: string;
   endHour: string;
   slotDuration: number;
+  bookingIntervalMinutes?: number;
   bufferMinutes: number;
   minAdvanceHours: number;
   maxBookingDays: number;
+  onlineBookingEnabled?: boolean;
+  onlineBookingDisabledMessage?: string;
+  weeklySchedule?: WeeklySchedule;
+  hasPreviousSnapshot?: boolean;
+  previousSnapshotSavedAt?: string | null;
   physicalLocation: string;
   whatsappNumber: string;
   adminNotificationEmail: string;

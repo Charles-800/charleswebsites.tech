@@ -1,5 +1,13 @@
 [
   {
+    "id": "log_a0f065707b9b47b3",
+    "adminId": "adm_test",
+    "action": "APPOINTMENT_CREATED",
+    "description": "Manually created appointment CW-3650-ITJW for Conflict Test Client (2027-01-01 09:00–09:30 EAT, google_meet).",
+    "ipAddress": null,
+    "createdAt": "2026-12-26T12:06:27.361Z"
+  },
+  {
     "id": "log_f372fb52cf7949db",
     "adminId": "adm_d64f254187e44547",
     "action": "APPOINTMENT_APPROVED",

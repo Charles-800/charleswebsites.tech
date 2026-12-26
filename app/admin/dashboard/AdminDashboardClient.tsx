@@ -69,9 +69,9 @@ import {
 } from './components/ClientsAndServicesPanel';
 import {
   AdminProfilePanel,
-  AvailabilitySettingsPanel,
   SecuritySettingsPanel,
 } from './components/SettingsAndSecurityPanel';
+import { AvailabilitySettingsPanel } from './components/AvailabilitySettingsPanel';
 import {
   AppointmentDetailModal,
   ManualAddAppointmentModal,
@@ -1598,7 +1598,12 @@ export default function AdminDashboardClient({
           {activeTab === 'availability' && (
             <AvailabilitySettingsPanel
               settings={settings}
+              todayNairobi={todayNairobi}
               onRefreshData={refreshAllData}
+              onOpenAppointmentById={(appointmentId) => {
+                const found = appointments.find((a) => a.id === appointmentId);
+                if (found) setDetailApp(found);
+              }}
               onToast={showToast}
             />
           )}

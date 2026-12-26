@@ -20,23 +20,31 @@ export async function GET(request: NextRequest) {
     const serviceId = searchParams.get('serviceId') || undefined;
 
     if (date) {
-      const avail = await getAvailableSlotsForDate(date, serviceId);
-      return NextResponse.json({
-        ok: true,
-        date: avail.date,
-        blocked: avail.blocked,
-        message: avail.reason,
-        slots: avail.slots,
-        settings: {
-          workingDays: avail.settings.workingDays,
-          startHour: avail.settings.startHour,
-          endHour: avail.settings.endHour,
-          slotDuration: avail.settings.slotDuration,
-          bufferMinutes: avail.settings.bufferMinutes,
-          physicalLocation: avail.settings.physicalLocation,
-          whatsappNumber: avail.settings.whatsappNumber,
-        },
+      const avail = await getAvailableSlotsForDate(date, serviceId, undefined, {
+        publicView: true,
       });
+      return NextResponse.json(
+        {
+          ok: true,
+          date: avail.date,
+          blocked: avail.blocked,
+          message: avail.reason,
+          onlineBookingEnabled: avail.onlineBookingEnabled,
+          slots: avail.slots,
+          settings: {
+            workingDays: avail.settings.workingDays,
+            startHour: avail.settings.startHour,
+            endHour: avail.settings.endHour,
+            slotDuration: avail.settings.slotDuration,
+            bookingIntervalMinutes: avail.settings.bookingIntervalMinutes,
+            bufferMinutes: avail.settings.bufferMinutes,
+            onlineBookingEnabled: avail.settings.onlineBookingEnabled,
+            physicalLocation: avail.settings.physicalLocation,
+            whatsappNumber: avail.settings.whatsappNumber,
+          },
+        },
+        { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
+      );
     }
 
     const [services, settings] = await Promise.all([
@@ -44,21 +52,29 @@ export async function GET(request: NextRequest) {
       getAppointmentSettings(),
     ]);
 
-    return NextResponse.json({
-      ok: true,
-      services,
-      settings: {
-        workingDays: settings.workingDays,
-        startHour: settings.startHour,
-        endHour: settings.endHour,
-        slotDuration: settings.slotDuration,
-        bufferMinutes: settings.bufferMinutes,
-        minAdvanceHours: settings.minAdvanceHours,
-        maxBookingDays: settings.maxBookingDays,
-        physicalLocation: settings.physicalLocation,
-        whatsappNumber: settings.whatsappNumber,
+    return NextResponse.json(
+      {
+        ok: true,
+        services,
+        settings: {
+          workingDays: settings.workingDays,
+          startHour: settings.startHour,
+          endHour: settings.endHour,
+          slotDuration: settings.slotDuration,
+          bookingIntervalMinutes: settings.bookingIntervalMinutes,
+          bufferMinutes: settings.bufferMinutes,
+          minAdvanceHours: settings.minAdvanceHours,
+          maxBookingDays: settings.maxBookingDays,
+          onlineBookingEnabled: settings.onlineBookingEnabled,
+          onlineBookingDisabledMessage: settings.onlineBookingEnabled
+            ? undefined
+            : settings.onlineBookingDisabledMessage,
+          physicalLocation: settings.physicalLocation,
+          whatsappNumber: settings.whatsappNumber,
+        },
       },
-    });
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
+    );
   } catch (err) {
     console.error('Error loading appointment metadata:', err);
     return NextResponse.json(

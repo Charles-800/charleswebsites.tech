@@ -126,18 +126,109 @@ export interface AppointmentRecord {
   appointmentUpdatedAt?: string;
 }
 
+export interface TimeRange {
+  start: string; // HH:mm
+  end: string; // HH:mm
+}
+
+export interface BreakRange extends TimeRange {
+  label?: string;
+}
+
+export interface DaySchedule {
+  enabled: boolean;
+  sessions: TimeRange[];
+  breaks: BreakRange[];
+}
+
+export type WeeklySchedule = Record<string, DaySchedule>; // keys '0'..'6' (0=Sun..6=Sat)
+
+export interface AvailabilitySettingsSnapshot {
+  savedAt: string;
+  workingDays: number[];
+  startHour: string;
+  endHour: string;
+  slotDuration: number;
+  bookingIntervalMinutes: number;
+  bufferMinutes: number;
+  minAdvanceHours: number;
+  maxBookingDays: number;
+  onlineBookingEnabled: boolean;
+  onlineBookingDisabledMessage: string;
+  weeklySchedule: WeeklySchedule;
+}
+
 export interface AppointmentSettings {
-  workingDays: number[]; // 0=Sun..6=Sat
-  startHour: string; // '09:00'
-  endHour: string; // '17:00'
-  slotDuration: number; // minutes
+  workingDays: number[]; // 0=Sun..6=Sat (kept synced with weeklySchedule)
+  startHour: string; // '09:00' (derived earliest opening time)
+  endHour: string; // '17:00' (derived latest closing time)
+  slotDuration: number; // minutes (15, 30, 45, 60, 90, or custom)
+  bookingIntervalMinutes: number; // minutes (15, 30, or 60)
   bufferMinutes: number; // minutes
   minAdvanceHours: number;
   maxBookingDays: number;
+  onlineBookingEnabled: boolean;
+  onlineBookingDisabledMessage: string;
+  weeklySchedule: WeeklySchedule;
+  hasPreviousSnapshot?: boolean;
+  previousSnapshotSavedAt?: string | null;
   physicalLocation: string;
   whatsappNumber: string;
   adminNotificationEmail: string;
   businessEmail: string;
+}
+
+export type SpecialOverrideMode = 'blocked' | 'custom_hours';
+export type SpecialOverrideCategory = 'blocked' | 'holiday' | 'vacation' | 'custom';
+
+export interface SpecialDateOverrideRecord {
+  id: string;
+  overrideDate: string; // YYYY-MM-DD
+  mode: SpecialOverrideMode;
+  category: SpecialOverrideCategory;
+  label: string;
+  sessions: TimeRange[];
+  breaks: BreakRange[];
+  reason?: string;
+  createdByAdminId?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AnnualHolidayRecord {
+  id: string;
+  month: number; // 1..12
+  day: number; // 1..31
+  name: string;
+  reason?: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface VacationPeriodRecord {
+  id: string;
+  name: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  reason?: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface AvailabilityConflictRecord {
+  appointmentId: string;
+  referenceNumber: string;
+  clientName: string;
+  clientEmail: string;
+  clientPhone: string;
+  appointmentTitle?: string;
+  appointmentSource?: AppointmentSource;
+  appointmentDate: string;
+  startTime: string;
+  endTime: string;
+  status: AppointmentStatus;
+  category: 'non_working_day' | 'outside_hours' | 'during_break' | 'blocked_date' | 'holiday' | 'vacation' | 'blocked_slot';
+  reason: string;
 }
 
 export interface BlockedDateRecord {
@@ -182,6 +273,10 @@ const CLIENTS_FILE = path.join(DATA_DIR, 'appointment_clients.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'appointment_settings.json');
 const BLOCKED_DATES_FILE = path.join(DATA_DIR, 'appointment_blocked_dates.json');
 const BLOCKED_SLOTS_FILE = path.join(DATA_DIR, 'appointment_blocked_slots.json');
+const SPECIAL_OVERRIDES_FILE = path.join(DATA_DIR, 'appointment_special_overrides.json');
+const ANNUAL_HOLIDAYS_FILE = path.join(DATA_DIR, 'appointment_annual_holidays.json');
+const VACATION_PERIODS_FILE = path.join(DATA_DIR, 'appointment_vacation_periods.json');
+const PREVIOUS_AVAILABILITY_FILE = path.join(DATA_DIR, 'appointment_previous_availability.json');
 const NOTIFICATIONS_FILE = path.join(DATA_DIR, 'appointment_notifications.json');
 
 const DEFAULT_SERVICES: ServiceItem[] = [
@@ -278,14 +373,39 @@ const DEFAULT_SERVICES: ServiceItem[] = [
   },
 ];
 
+function buildDefaultWeeklySchedule(
+  workingDays: number[],
+  startHour: string,
+  endHour: string
+): WeeklySchedule {
+  const safeStart = /^\d{2}:\d{2}$/.test(startHour) ? startHour : '09:00';
+  const safeEnd = /^\d{2}:\d{2}$/.test(endHour) && endHour > safeStart ? endHour : '17:00';
+  const schedule: WeeklySchedule = {};
+  for (let d = 0; d <= 6; d++) {
+    schedule[String(d)] = {
+      enabled: workingDays.includes(d),
+      sessions: [{ start: safeStart, end: safeEnd }],
+      breaks: [],
+    };
+  }
+  return schedule;
+}
+
 const DEFAULT_SETTINGS: AppointmentSettings = {
   workingDays: [1, 2, 3, 4, 5],
   startHour: '09:00',
   endHour: '17:00',
   slotDuration: 30,
+  bookingIntervalMinutes: 30,
   bufferMinutes: 15,
   minAdvanceHours: 2,
   maxBookingDays: 60,
+  onlineBookingEnabled: true,
+  onlineBookingDisabledMessage:
+    'Online consultations are temporarily paused. Please contact us on WhatsApp or check back soon.',
+  weeklySchedule: buildDefaultWeeklySchedule([1, 2, 3, 4, 5], '09:00', '17:00'),
+  hasPreviousSnapshot: false,
+  previousSnapshotSavedAt: null,
   physicalLocation: 'Charles Websites Studio, Nairobi, Kenya',
   whatsappNumber: SITE_CONFIG.whatsappNumber || '254184648538',
   adminNotificationEmail: 'info@charleswebsites.tech',
@@ -333,7 +453,11 @@ export function getNairobiDateTimeParts(date = new Date()): {
 }
 
 export function getDayOfWeekNairobi(dateStr: string): number {
-  return new Date(`${dateStr}T12:00:00+03:00`).getDay();
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return new Date(`${dateStr}T12:00:00+03:00`).getUTCDay();
+  }
+  return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 12, 0, 0)).getUTCDay();
 }
 
 export function addDaysToDateStr(dateStr: string, days: number): string {
@@ -557,6 +681,171 @@ export async function deleteService(serviceId: string): Promise<boolean> {
 
 // ======================= SETTINGS =======================
 
+function normalizeTimeRangeList(raw: unknown, strict = false): TimeRange[] {
+  if (!Array.isArray(raw)) return [];
+  const list: TimeRange[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as { start?: unknown; end?: unknown };
+    const start = normalizeTimeHHMM(obj.start);
+    const end = normalizeTimeHHMM(obj.end);
+    if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) continue;
+    if (end <= start) {
+      if (strict) {
+        throw new Error(`Invalid time period ${start}–${end}: end time must be after start time.`);
+      }
+      continue;
+    }
+    list.push({ start, end });
+  }
+  list.sort((a, b) => a.start.localeCompare(b.start));
+  if (strict) {
+    for (let i = 1; i < list.length; i++) {
+      if (list[i].start < list[i - 1].end) {
+        throw new Error(
+          `Overlapping working periods detected: ${list[i - 1].start}–${list[i - 1].end} overlaps ${list[i].start}–${list[i].end}.`
+        );
+      }
+    }
+  }
+  return list;
+}
+
+function normalizeBreakRangeList(raw: unknown, strict = false): BreakRange[] {
+  if (!Array.isArray(raw)) return [];
+  const list: BreakRange[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as { start?: unknown; end?: unknown; label?: unknown };
+    const start = normalizeTimeHHMM(obj.start);
+    const end = normalizeTimeHHMM(obj.end);
+    if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) continue;
+    if (end <= start) {
+      if (strict) {
+        throw new Error(`Invalid break ${start}–${end}: end time must be after start time.`);
+      }
+      continue;
+    }
+    const label = obj.label ? String(obj.label).trim().slice(0, 80) : undefined;
+    list.push({ start, end, ...(label ? { label } : {}) });
+  }
+  list.sort((a, b) => a.start.localeCompare(b.start));
+  return list;
+}
+
+function normalizeWeeklySchedule(
+  raw: unknown,
+  fallbackWorkingDays: number[],
+  fallbackStart: string,
+  fallbackEnd: string,
+  strict = false
+): WeeklySchedule {
+  const base = buildDefaultWeeklySchedule(fallbackWorkingDays, fallbackStart, fallbackEnd);
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Record<string, unknown>;
+  const result: WeeklySchedule = {};
+  for (let d = 0; d <= 6; d++) {
+    const key = String(d);
+    const entry = obj[key];
+    if (!entry || typeof entry !== 'object') {
+      result[key] = base[key];
+      continue;
+    }
+    const e = entry as { enabled?: unknown; sessions?: unknown; breaks?: unknown };
+    const enabled = Boolean(e.enabled);
+    const sessions = normalizeTimeRangeList(e.sessions, strict && enabled);
+    const breaks = normalizeBreakRangeList(e.breaks, strict && enabled);
+    if (strict && enabled && sessions.length === 0) {
+      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      throw new Error(`${dayNames[d]} is enabled but has no valid working hours configured.`);
+    }
+    result[key] = {
+      enabled,
+      sessions: sessions.length > 0 ? sessions : base[key].sessions,
+      breaks,
+    };
+  }
+  return result;
+}
+
+function deriveLegacyFromWeekly(schedule: WeeklySchedule, fallbackStart: string, fallbackEnd: string): {
+  workingDays: number[];
+  startHour: string;
+  endHour: string;
+} {
+  const workingDays: number[] = [];
+  let earliest = '23:59';
+  let latest = '00:00';
+  for (let d = 0; d <= 6; d++) {
+    const day = schedule[String(d)];
+    if (!day || !day.enabled) continue;
+    workingDays.push(d);
+    for (const s of day.sessions || []) {
+      if (s.start < earliest) earliest = s.start;
+      if (s.end > latest) latest = s.end;
+    }
+  }
+  return {
+    workingDays,
+    startHour: earliest <= latest ? earliest : fallbackStart || '09:00',
+    endHour: earliest <= latest ? latest : fallbackEnd || '17:00',
+  };
+}
+
+function safeParseJson<T>(raw: string | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function buildSnapshotFromSettings(s: AppointmentSettings): AvailabilitySettingsSnapshot {
+  return {
+    savedAt: new Date().toISOString(),
+    workingDays: [...s.workingDays],
+    startHour: s.startHour,
+    endHour: s.endHour,
+    slotDuration: s.slotDuration,
+    bookingIntervalMinutes: s.bookingIntervalMinutes,
+    bufferMinutes: s.bufferMinutes,
+    minAdvanceHours: s.minAdvanceHours,
+    maxBookingDays: s.maxBookingDays,
+    onlineBookingEnabled: s.onlineBookingEnabled,
+    onlineBookingDisabledMessage: s.onlineBookingDisabledMessage,
+    weeklySchedule: JSON.parse(JSON.stringify(s.weeklySchedule)) as WeeklySchedule,
+  };
+}
+
+async function readPreviousSnapshot(): Promise<AvailabilitySettingsSnapshot | null> {
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    const [rows] = await pool.execute(
+      `SELECT setting_value FROM appointment_settings WHERE setting_key = 'previous_availability_snapshot_json' LIMIT 1`
+    );
+    const row = Array.isArray(rows) ? (rows[0] as { setting_value?: string } | undefined) : undefined;
+    return safeParseJson<AvailabilitySettingsSnapshot | null>(row?.setting_value, null);
+  }
+  return await readJson<AvailabilitySettingsSnapshot | null>(PREVIOUS_AVAILABILITY_FILE, null);
+}
+
+async function writePreviousSnapshot(snapshot: AvailabilitySettingsSnapshot): Promise<void> {
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    await pool.execute(
+      `INSERT INTO appointment_settings (setting_key, setting_value)
+       VALUES ('previous_availability_snapshot_json', ?)
+       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+      [JSON.stringify(snapshot)]
+    );
+    return;
+  }
+  await writeJson(PREVIOUS_AVAILABILITY_FILE, snapshot);
+}
+
 export async function getAppointmentSettings(): Promise<AppointmentSettings> {
   const pool = getMysqlPool();
   if (pool) {
@@ -569,21 +858,47 @@ export async function getAppointmentSettings(): Promise<AppointmentSettings> {
         map[row.setting_key] = row.setting_value;
       }
     }
-    const workingDays = map.working_days
+    const workingDays = map.working_days !== undefined
       ? map.working_days
           .split(',')
-          .map((n) => Number(n.trim()))
+          .map((n) => n.trim())
+          .filter((n) => n !== '')
+          .map((n) => Number(n))
           .filter((n) => !Number.isNaN(n) && n >= 0 && n <= 6)
       : DEFAULT_SETTINGS.workingDays;
 
+    const startHour = map.start_hour || DEFAULT_SETTINGS.startHour;
+    const endHour = map.end_hour || DEFAULT_SETTINGS.endHour;
+    const parsedWeekly = safeParseJson<unknown>(map.weekly_schedule_json, null);
+    const weeklySchedule = normalizeWeeklySchedule(parsedWeekly, workingDays, startHour, endHour, false);
+    const derived = parsedWeekly
+      ? deriveLegacyFromWeekly(weeklySchedule, startHour, endHour)
+      : { workingDays, startHour, endHour };
+    const prevSnapshot = safeParseJson<AvailabilitySettingsSnapshot | null>(
+      map.previous_availability_snapshot_json,
+      null
+    );
+
+    const intervalRaw = Number(map.booking_interval_minutes || DEFAULT_SETTINGS.bookingIntervalMinutes);
+    const bookingIntervalMinutes = [15, 30, 60].includes(intervalRaw)
+      ? intervalRaw
+      : DEFAULT_SETTINGS.bookingIntervalMinutes;
+
     return {
-      workingDays: workingDays.length > 0 ? workingDays : DEFAULT_SETTINGS.workingDays,
-      startHour: map.start_hour || DEFAULT_SETTINGS.startHour,
-      endHour: map.end_hour || DEFAULT_SETTINGS.endHour,
-      slotDuration: Number(map.slot_duration || DEFAULT_SETTINGS.slotDuration),
-      bufferMinutes: Number(map.buffer_minutes ?? DEFAULT_SETTINGS.bufferMinutes),
-      minAdvanceHours: Number(map.min_advance_hours ?? DEFAULT_SETTINGS.minAdvanceHours),
-      maxBookingDays: Number(map.max_booking_days ?? DEFAULT_SETTINGS.maxBookingDays),
+      workingDays: derived.workingDays,
+      startHour: derived.startHour,
+      endHour: derived.endHour,
+      slotDuration: Math.max(10, Math.min(240, Number(map.slot_duration || DEFAULT_SETTINGS.slotDuration))),
+      bookingIntervalMinutes,
+      bufferMinutes: Math.max(0, Number(map.buffer_minutes ?? DEFAULT_SETTINGS.bufferMinutes)),
+      minAdvanceHours: Math.max(0, Number(map.min_advance_hours ?? DEFAULT_SETTINGS.minAdvanceHours)),
+      maxBookingDays: Math.max(1, Math.min(365, Number(map.max_booking_days ?? DEFAULT_SETTINGS.maxBookingDays))),
+      onlineBookingEnabled: map.online_booking_enabled !== 'false',
+      onlineBookingDisabledMessage:
+        map.online_booking_disabled_message || DEFAULT_SETTINGS.onlineBookingDisabledMessage,
+      weeklySchedule,
+      hasPreviousSnapshot: Boolean(prevSnapshot),
+      previousSnapshotSavedAt: prevSnapshot?.savedAt || null,
       physicalLocation: map.physical_location || DEFAULT_SETTINGS.physicalLocation,
       whatsappNumber: map.whatsapp_number || DEFAULT_SETTINGS.whatsappNumber,
       adminNotificationEmail: map.admin_notification_email || getAdminNotificationEmail(),
@@ -592,31 +907,133 @@ export async function getAppointmentSettings(): Promise<AppointmentSettings> {
   }
 
   const parsed = await readJson<Partial<AppointmentSettings>>(SETTINGS_FILE, {});
-  return { ...DEFAULT_SETTINGS, ...parsed };
+  const prevSnapshot = await readJson<AvailabilitySettingsSnapshot | null>(PREVIOUS_AVAILABILITY_FILE, null);
+  const workingDays = Array.isArray(parsed.workingDays)
+    ? parsed.workingDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    : DEFAULT_SETTINGS.workingDays;
+  const startHour = parsed.startHour || DEFAULT_SETTINGS.startHour;
+  const endHour = parsed.endHour || DEFAULT_SETTINGS.endHour;
+  const weeklySchedule = normalizeWeeklySchedule(parsed.weeklySchedule, workingDays, startHour, endHour, false);
+  const derived = parsed.weeklySchedule
+    ? deriveLegacyFromWeekly(weeklySchedule, startHour, endHour)
+    : { workingDays, startHour, endHour };
+  const intervalRaw = Number(parsed.bookingIntervalMinutes || DEFAULT_SETTINGS.bookingIntervalMinutes);
+  const bookingIntervalMinutes = [15, 30, 60].includes(intervalRaw)
+    ? intervalRaw
+    : DEFAULT_SETTINGS.bookingIntervalMinutes;
+
+  return {
+    ...DEFAULT_SETTINGS,
+    ...parsed,
+    workingDays: derived.workingDays,
+    startHour: derived.startHour,
+    endHour: derived.endHour,
+    slotDuration: Math.max(10, Math.min(240, Number(parsed.slotDuration || DEFAULT_SETTINGS.slotDuration))),
+    bookingIntervalMinutes,
+    bufferMinutes: Math.max(0, Number(parsed.bufferMinutes ?? DEFAULT_SETTINGS.bufferMinutes)),
+    minAdvanceHours: Math.max(0, Number(parsed.minAdvanceHours ?? DEFAULT_SETTINGS.minAdvanceHours)),
+    maxBookingDays: Math.max(1, Math.min(365, Number(parsed.maxBookingDays ?? DEFAULT_SETTINGS.maxBookingDays))),
+    onlineBookingEnabled: parsed.onlineBookingEnabled !== false,
+    onlineBookingDisabledMessage:
+      parsed.onlineBookingDisabledMessage || DEFAULT_SETTINGS.onlineBookingDisabledMessage,
+    weeklySchedule,
+    hasPreviousSnapshot: Boolean(prevSnapshot),
+    previousSnapshotSavedAt: prevSnapshot?.savedAt || null,
+  };
 }
 
 export async function saveAppointmentSettings(
   updates: Partial<AppointmentSettings>,
-  adminId?: string
+  adminId?: string,
+  options?: { skipSnapshot?: boolean; actionName?: string }
 ): Promise<AppointmentSettings> {
   const current = await getAppointmentSettings();
+
+  if (!options?.skipSnapshot) {
+    await writePreviousSnapshot(buildSnapshotFromSettings(current));
+  }
+
+  let nextWeekly = current.weeklySchedule;
+  let nextWorkingDays = Array.isArray(updates.workingDays)
+    ? updates.workingDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    : current.workingDays;
+  let nextStartHour = updates.startHour ? normalizeTimeHHMM(updates.startHour) : current.startHour;
+  let nextEndHour = updates.endHour ? normalizeTimeHHMM(updates.endHour) : current.endHour;
+
+  if (updates.weeklySchedule) {
+    nextWeekly = normalizeWeeklySchedule(
+      updates.weeklySchedule,
+      nextWorkingDays,
+      nextStartHour,
+      nextEndHour,
+      true
+    );
+    const derived = deriveLegacyFromWeekly(nextWeekly, nextStartHour, nextEndHour);
+    nextWorkingDays = derived.workingDays;
+    nextStartHour = derived.startHour;
+    nextEndHour = derived.endHour;
+  } else if (
+    Array.isArray(updates.workingDays) ||
+    updates.startHour !== undefined ||
+    updates.endHour !== undefined
+  ) {
+    nextWeekly = buildDefaultWeeklySchedule(nextWorkingDays, nextStartHour, nextEndHour);
+    // Preserve any existing breaks on days that stayed enabled
+    for (let d = 0; d <= 6; d++) {
+      const prevDay = current.weeklySchedule[String(d)];
+      if (prevDay && prevDay.breaks?.length > 0 && nextWeekly[String(d)]) {
+        nextWeekly[String(d)].breaks = prevDay.breaks;
+      }
+    }
+  }
+
+  const slotDurationRaw = updates.slotDuration !== undefined ? Number(updates.slotDuration) : current.slotDuration;
+  if (!Number.isFinite(slotDurationRaw) || slotDurationRaw < 10 || slotDurationRaw > 240) {
+    throw new Error('Default appointment duration must be between 10 and 240 minutes.');
+  }
+
+  const intervalRaw =
+    updates.bookingIntervalMinutes !== undefined
+      ? Number(updates.bookingIntervalMinutes)
+      : current.bookingIntervalMinutes;
+  const bookingIntervalMinutes = [15, 30, 60].includes(intervalRaw)
+    ? intervalRaw
+    : current.bookingIntervalMinutes;
+
+  const onlineBookingEnabled =
+    updates.onlineBookingEnabled !== undefined
+      ? Boolean(updates.onlineBookingEnabled)
+      : current.onlineBookingEnabled;
+
+  const onlineBookingDisabledMessage =
+    updates.onlineBookingDisabledMessage !== undefined
+      ? String(updates.onlineBookingDisabledMessage).trim().slice(0, 400) ||
+        DEFAULT_SETTINGS.onlineBookingDisabledMessage
+      : current.onlineBookingDisabledMessage;
+
   const next: AppointmentSettings = {
     ...current,
     ...updates,
-    workingDays: Array.isArray(updates.workingDays)
-      ? updates.workingDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
-      : current.workingDays,
-    slotDuration: updates.slotDuration ? Number(updates.slotDuration) : current.slotDuration,
+    workingDays: nextWorkingDays,
+    startHour: nextStartHour,
+    endHour: nextEndHour,
+    slotDuration: Math.round(slotDurationRaw),
+    bookingIntervalMinutes,
     bufferMinutes:
-      updates.bufferMinutes !== undefined ? Math.max(0, Number(updates.bufferMinutes)) : current.bufferMinutes,
+      updates.bufferMinutes !== undefined
+        ? Math.max(0, Math.min(180, Math.round(Number(updates.bufferMinutes))))
+        : current.bufferMinutes,
     minAdvanceHours:
       updates.minAdvanceHours !== undefined
-        ? Math.max(0, Number(updates.minAdvanceHours))
+        ? Math.max(0, Math.min(720, Number(updates.minAdvanceHours)))
         : current.minAdvanceHours,
     maxBookingDays:
       updates.maxBookingDays !== undefined
-        ? Math.max(1, Math.min(365, Number(updates.maxBookingDays)))
+        ? Math.max(1, Math.min(365, Math.round(Number(updates.maxBookingDays))))
         : current.maxBookingDays,
+    onlineBookingEnabled,
+    onlineBookingDisabledMessage,
+    weeklySchedule: nextWeekly,
   };
 
   const pool = getMysqlPool();
@@ -627,9 +1044,13 @@ export async function saveAppointmentSettings(
       ['start_hour', next.startHour],
       ['end_hour', next.endHour],
       ['slot_duration', String(next.slotDuration)],
+      ['booking_interval_minutes', String(next.bookingIntervalMinutes)],
       ['buffer_minutes', String(next.bufferMinutes)],
       ['min_advance_hours', String(next.minAdvanceHours)],
       ['max_booking_days', String(next.maxBookingDays)],
+      ['online_booking_enabled', next.onlineBookingEnabled ? 'true' : 'false'],
+      ['online_booking_disabled_message', next.onlineBookingDisabledMessage],
+      ['weekly_schedule_json', JSON.stringify(next.weeklySchedule)],
       ['physical_location', next.physicalLocation],
       ['whatsapp_number', next.whatsappNumber],
       ['admin_notification_email', next.adminNotificationEmail],
@@ -644,17 +1065,399 @@ export async function saveAppointmentSettings(
       );
     }
   } else {
-    await writeJson(SETTINGS_FILE, next);
+    const toPersist = { ...next };
+    delete toPersist.hasPreviousSnapshot;
+    delete toPersist.previousSnapshotSavedAt;
+    await writeJson(SETTINGS_FILE, toPersist);
+  }
+
+  const prevMeta = await readPreviousSnapshot();
+  next.hasPreviousSnapshot = Boolean(prevMeta);
+  next.previousSnapshotSavedAt = prevMeta?.savedAt || null;
+
+  if (adminId) {
+    await logAdminActivity(
+      adminId,
+      options?.actionName || 'AVAILABILITY_UPDATED',
+      `Updated availability settings (online booking: ${next.onlineBookingEnabled ? 'enabled' : 'disabled'}, duration: ${next.slotDuration}m, interval: ${next.bookingIntervalMinutes}m, buffer: ${next.bufferMinutes}m, days: ${next.workingDays.join(',')}).`
+    );
+  }
+  return next;
+}
+
+export async function resetAvailabilityToPrevious(adminId?: string): Promise<AppointmentSettings> {
+  const prev = await readPreviousSnapshot();
+  if (!prev) {
+    throw new Error('No previous availability schedule snapshot is saved yet.');
+  }
+  const restored = await saveAppointmentSettings(
+    {
+      workingDays: prev.workingDays,
+      startHour: prev.startHour,
+      endHour: prev.endHour,
+      slotDuration: prev.slotDuration,
+      bookingIntervalMinutes: prev.bookingIntervalMinutes,
+      bufferMinutes: prev.bufferMinutes,
+      minAdvanceHours: prev.minAdvanceHours,
+      maxBookingDays: prev.maxBookingDays,
+      onlineBookingEnabled: prev.onlineBookingEnabled,
+      onlineBookingDisabledMessage: prev.onlineBookingDisabledMessage,
+      weeklySchedule: prev.weeklySchedule,
+    },
+    adminId,
+    { actionName: 'AVAILABILITY_RESET_PREVIOUS' }
+  );
+  return restored;
+}
+
+// ======================= SPECIAL DATES, HOLIDAYS & VACATIONS =======================
+
+export async function getSpecialDateOverrides(): Promise<SpecialDateOverrideRecord[]> {
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    const [rows] = await pool.execute('SELECT * FROM special_date_overrides ORDER BY override_date ASC');
+    return Array.isArray(rows)
+      ? rows.map((r) => {
+          const row = r as Record<string, unknown>;
+          return {
+            id: String(row.id),
+            overrideDate: toMysqlDate(row.override_date),
+            mode: row.mode === 'custom_hours' ? 'custom_hours' : 'blocked',
+            category: (['blocked', 'holiday', 'vacation', 'custom'].includes(String(row.category))
+              ? String(row.category)
+              : 'custom') as SpecialOverrideCategory,
+            label: String(row.label || row.reason || 'Special Date'),
+            sessions: normalizeTimeRangeList(safeParseJson(row.sessions_json ? String(row.sessions_json) : undefined, []), false),
+            breaks: normalizeBreakRangeList(safeParseJson(row.breaks_json ? String(row.breaks_json) : undefined, []), false),
+            reason: row.reason ? String(row.reason) : undefined,
+            createdByAdminId: row.created_by_admin_id ? String(row.created_by_admin_id) : null,
+            createdAt: row.created_at ? new Date(String(row.created_at)).toISOString() : new Date().toISOString(),
+            updatedAt: row.updated_at ? new Date(String(row.updated_at)).toISOString() : undefined,
+          };
+        })
+      : [];
+  }
+
+  const raw = await readJson<SpecialDateOverrideRecord[]>(SPECIAL_OVERRIDES_FILE, []);
+  return raw
+    .map((item) => ({
+      ...item,
+      sessions: normalizeTimeRangeList(item.sessions || [], false),
+      breaks: normalizeBreakRangeList(item.breaks || [], false),
+    }))
+    .sort((a, b) => a.overrideDate.localeCompare(b.overrideDate));
+}
+
+export async function upsertSpecialDateOverride(
+  input: {
+    overrideDate: string;
+    mode: SpecialOverrideMode;
+    category?: SpecialOverrideCategory;
+    label?: string;
+    sessions?: TimeRange[];
+    breaks?: BreakRange[];
+    reason?: string;
+  },
+  adminId?: string
+): Promise<SpecialDateOverrideRecord> {
+  const cleanDate = String(input.overrideDate || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    throw new Error('Invalid date format. Expected YYYY-MM-DD.');
+  }
+  const mode: SpecialOverrideMode = input.mode === 'custom_hours' ? 'custom_hours' : 'blocked';
+  const category: SpecialOverrideCategory =
+    input.category && ['blocked', 'holiday', 'vacation', 'custom'].includes(input.category)
+      ? input.category
+      : mode === 'blocked'
+      ? 'blocked'
+      : 'custom';
+  const sessions = mode === 'custom_hours' ? normalizeTimeRangeList(input.sessions || [], true) : [];
+  if (mode === 'custom_hours' && sessions.length === 0) {
+    throw new Error('Custom hours override requires at least one valid working session.');
+  }
+  const breaks = mode === 'custom_hours' ? normalizeBreakRangeList(input.breaks || [], true) : [];
+  const label = (input.label || '').trim().slice(0, 160) || (mode === 'blocked' ? 'Blocked Date' : 'Custom Hours');
+  const reason = (input.reason || '').trim().slice(0, 255) || undefined;
+  const nowIso = new Date().toISOString();
+
+  const existingAll = await getSpecialDateOverrides();
+  const existing = existingAll.find((r) => r.overrideDate === cleanDate);
+
+  const record: SpecialDateOverrideRecord = {
+    id: existing?.id || `ovr_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+    overrideDate: cleanDate,
+    mode,
+    category,
+    label,
+    sessions,
+    breaks,
+    reason,
+    createdByAdminId: adminId || existing?.createdByAdminId || null,
+    createdAt: existing?.createdAt || nowIso,
+    updatedAt: nowIso,
+  };
+
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    await pool.execute(
+      `INSERT INTO special_date_overrides
+        (id, override_date, mode, category, label, sessions_json, breaks_json, reason, created_by_admin_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         mode = VALUES(mode),
+         category = VALUES(category),
+         label = VALUES(label),
+         sessions_json = VALUES(sessions_json),
+         breaks_json = VALUES(breaks_json),
+         reason = VALUES(reason),
+         created_by_admin_id = VALUES(created_by_admin_id)`,
+      [
+        record.id,
+        record.overrideDate,
+        record.mode,
+        record.category,
+        record.label,
+        record.mode === 'custom_hours' ? JSON.stringify(record.sessions) : null,
+        record.mode === 'custom_hours' ? JSON.stringify(record.breaks) : null,
+        record.reason || null,
+        record.createdByAdminId || null,
+      ]
+    );
+  } else {
+    const filtered = existingAll.filter((r) => r.overrideDate !== cleanDate);
+    filtered.push(record);
+    filtered.sort((a, b) => a.overrideDate.localeCompare(b.overrideDate));
+    await writeJson(SPECIAL_OVERRIDES_FILE, filtered);
   }
 
   if (adminId) {
     await logAdminActivity(
       adminId,
-      'SETTINGS_UPDATED',
-      `Updated availability hours (${next.startHour}-${next.endHour}), buffer (${next.bufferMinutes}m), location (${next.physicalLocation}).`
+      'SPECIAL_DATE_SAVED',
+      `Set special availability for ${cleanDate} (${record.mode}: ${record.label}).`
     );
   }
-  return next;
+  return record;
+}
+
+export async function deleteSpecialDateOverride(idOrDate: string, adminId?: string): Promise<boolean> {
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    const [res] = await pool.execute(
+      'DELETE FROM special_date_overrides WHERE id = ? OR override_date = ?',
+      [idOrDate, idOrDate]
+    );
+    const removed = Boolean((res as { affectedRows?: number }).affectedRows);
+    if (removed && adminId) {
+      await logAdminActivity(adminId, 'SPECIAL_DATE_REMOVED', `Removed special date override (${idOrDate}).`);
+    }
+    return removed;
+  }
+
+  const all = await getSpecialDateOverrides();
+  const filtered = all.filter((r) => r.id !== idOrDate && r.overrideDate !== idOrDate);
+  if (filtered.length === all.length) return false;
+  await writeJson(SPECIAL_OVERRIDES_FILE, filtered);
+  if (adminId) {
+    await logAdminActivity(adminId, 'SPECIAL_DATE_REMOVED', `Removed special date override (${idOrDate}).`);
+  }
+  return true;
+}
+
+export async function getAnnualHolidays(): Promise<AnnualHolidayRecord[]> {
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    const [rows] = await pool.execute('SELECT * FROM annual_holidays ORDER BY month_num ASC, day_num ASC');
+    return Array.isArray(rows)
+      ? rows.map((r) => {
+          const row = r as Record<string, unknown>;
+          return {
+            id: String(row.id),
+            month: Number(row.month_num),
+            day: Number(row.day_num),
+            name: String(row.name),
+            reason: row.reason ? String(row.reason) : undefined,
+            isActive: Boolean(row.is_active),
+            createdAt: row.created_at ? new Date(String(row.created_at)).toISOString() : new Date().toISOString(),
+          };
+        })
+      : [];
+  }
+
+  const raw = await readJson<AnnualHolidayRecord[]>(ANNUAL_HOLIDAYS_FILE, []);
+  return raw.sort((a, b) => a.month - b.month || a.day - b.day);
+}
+
+export async function addAnnualHoliday(
+  input: { month: number; day: number; name: string; reason?: string; isActive?: boolean },
+  adminId?: string
+): Promise<AnnualHolidayRecord> {
+  const month = Math.round(Number(input.month));
+  const day = Math.round(Number(input.day));
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new Error('Holiday month must be between 1 and 12.');
+  }
+  if (!Number.isInteger(day) || day < 1 || day > 31) {
+    throw new Error('Holiday day must be between 1 and 31.');
+  }
+  const name = String(input.name || '').trim().slice(0, 160);
+  if (!name) throw new Error('Holiday name is required.');
+
+  const all = await getAnnualHolidays();
+  const existing = all.find((h) => h.month === month && h.day === day);
+  const record: AnnualHolidayRecord = {
+    id: existing?.id || `hol_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+    month,
+    day,
+    name,
+    reason: input.reason?.trim().slice(0, 255) || undefined,
+    isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,
+    createdAt: existing?.createdAt || new Date().toISOString(),
+  };
+
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    await pool.execute(
+      `INSERT INTO annual_holidays (id, month_num, day_num, name, reason, is_active)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE name = VALUES(name), reason = VALUES(reason), is_active = VALUES(is_active)`,
+      [record.id, record.month, record.day, record.name, record.reason || null, record.isActive ? 1 : 0]
+    );
+  } else {
+    const filtered = all.filter((h) => !(h.month === month && h.day === day));
+    filtered.push(record);
+    filtered.sort((a, b) => a.month - b.month || a.day - b.day);
+    await writeJson(ANNUAL_HOLIDAYS_FILE, filtered);
+  }
+
+  if (adminId) {
+    await logAdminActivity(
+      adminId,
+      'ANNUAL_HOLIDAY_SAVED',
+      `Saved annual holiday ${name} (${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}).`
+    );
+  }
+  return record;
+}
+
+export async function deleteAnnualHoliday(id: string, adminId?: string): Promise<boolean> {
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    const [res] = await pool.execute('DELETE FROM annual_holidays WHERE id = ?', [id]);
+    const removed = Boolean((res as { affectedRows?: number }).affectedRows);
+    if (removed && adminId) {
+      await logAdminActivity(adminId, 'ANNUAL_HOLIDAY_REMOVED', `Removed annual holiday (${id}).`);
+    }
+    return removed;
+  }
+
+  const all = await getAnnualHolidays();
+  const filtered = all.filter((h) => h.id !== id);
+  if (filtered.length === all.length) return false;
+  await writeJson(ANNUAL_HOLIDAYS_FILE, filtered);
+  if (adminId) {
+    await logAdminActivity(adminId, 'ANNUAL_HOLIDAY_REMOVED', `Removed annual holiday (${id}).`);
+  }
+  return true;
+}
+
+export async function getVacationPeriods(): Promise<VacationPeriodRecord[]> {
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    const [rows] = await pool.execute('SELECT * FROM vacation_periods ORDER BY start_date ASC');
+    return Array.isArray(rows)
+      ? rows.map((r) => {
+          const row = r as Record<string, unknown>;
+          return {
+            id: String(row.id),
+            name: String(row.name),
+            startDate: toMysqlDate(row.start_date),
+            endDate: toMysqlDate(row.end_date),
+            reason: row.reason ? String(row.reason) : undefined,
+            isActive: Boolean(row.is_active),
+            createdAt: row.created_at ? new Date(String(row.created_at)).toISOString() : new Date().toISOString(),
+          };
+        })
+      : [];
+  }
+
+  const raw = await readJson<VacationPeriodRecord[]>(VACATION_PERIODS_FILE, []);
+  return raw.sort((a, b) => a.startDate.localeCompare(b.startDate));
+}
+
+export async function addVacationPeriod(
+  input: { name: string; startDate: string; endDate: string; reason?: string; isActive?: boolean },
+  adminId?: string
+): Promise<VacationPeriodRecord> {
+  const name = String(input.name || '').trim().slice(0, 160);
+  const startDate = String(input.startDate || '').trim().slice(0, 10);
+  const endDate = String(input.endDate || '').trim().slice(0, 10);
+  if (!name) throw new Error('Vacation period name is required.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    throw new Error('Vacation start and end dates must use YYYY-MM-DD format.');
+  }
+  if (endDate < startDate) {
+    throw new Error('Vacation end date must be on or after the start date.');
+  }
+
+  const record: VacationPeriodRecord = {
+    id: `vac_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+    name,
+    startDate,
+    endDate,
+    reason: input.reason?.trim().slice(0, 255) || undefined,
+    isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,
+    createdAt: new Date().toISOString(),
+  };
+
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    await pool.execute(
+      `INSERT INTO vacation_periods (id, name, start_date, end_date, reason, is_active)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [record.id, record.name, record.startDate, record.endDate, record.reason || null, record.isActive ? 1 : 0]
+    );
+  } else {
+    const all = await getVacationPeriods();
+    all.push(record);
+    all.sort((a, b) => a.startDate.localeCompare(b.startDate));
+    await writeJson(VACATION_PERIODS_FILE, all);
+  }
+
+  if (adminId) {
+    await logAdminActivity(adminId, 'VACATION_ADDED', `Added vacation period ${name} (${startDate} to ${endDate}).`);
+  }
+  return record;
+}
+
+export async function deleteVacationPeriod(id: string, adminId?: string): Promise<boolean> {
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    const [res] = await pool.execute('DELETE FROM vacation_periods WHERE id = ?', [id]);
+    const removed = Boolean((res as { affectedRows?: number }).affectedRows);
+    if (removed && adminId) {
+      await logAdminActivity(adminId, 'VACATION_REMOVED', `Removed vacation period (${id}).`);
+    }
+    return removed;
+  }
+
+  const all = await getVacationPeriods();
+  const filtered = all.filter((v) => v.id !== id);
+  if (filtered.length === all.length) return false;
+  await writeJson(VACATION_PERIODS_FILE, filtered);
+  if (adminId) {
+    await logAdminActivity(adminId, 'VACATION_REMOVED', `Removed vacation period (${id}).`);
+  }
+  return true;
 }
 
 // ======================= BLOCKED DATES & TIME SLOTS =======================
@@ -1347,14 +2150,170 @@ export async function lookupClientAppointmentStatus(
 
 // ======================= SLOT AVAILABILITY =======================
 
+interface ResolvedDaySchedule {
+  open: boolean;
+  source: 'paused' | 'blocked_override' | 'blocked_date' | 'holiday' | 'vacation' | 'custom_override' | 'weekly' | 'non_working_day';
+  reason?: string;
+  publicReason?: string;
+  sessions: TimeRange[];
+  breaks: BreakRange[];
+}
+
+function resolveEffectiveDaySchedule(
+  dateStr: string,
+  settings: AppointmentSettings,
+  blockedDates: string[],
+  overrides: SpecialDateOverrideRecord[],
+  holidays: AnnualHolidayRecord[],
+  vacations: VacationPeriodRecord[],
+  ignoreGlobalPause = false
+): ResolvedDaySchedule {
+  if (!ignoreGlobalPause && settings.onlineBookingEnabled === false) {
+    return {
+      open: false,
+      source: 'paused',
+      reason: settings.onlineBookingDisabledMessage || 'Online bookings are temporarily paused.',
+      publicReason: settings.onlineBookingDisabledMessage || 'Online bookings are temporarily paused.',
+      sessions: [],
+      breaks: [],
+    };
+  }
+
+  const override = overrides.find((o) => o.overrideDate === dateStr);
+  if (override && override.mode === 'blocked') {
+    return {
+      open: false,
+      source: 'blocked_override',
+      reason: override.reason || override.label || 'Date blocked by administrator',
+      publicReason: override.label || 'Unavailable',
+      sessions: [],
+      breaks: [],
+    };
+  }
+
+  if (blockedDates.includes(dateStr)) {
+    return {
+      open: false,
+      source: 'blocked_date',
+      reason: 'Date blocked by administrator',
+      publicReason: 'Unavailable',
+      sessions: [],
+      breaks: [],
+    };
+  }
+
+  const [, mmStr, ddStr] = dateStr.split('-');
+  const monthNum = Number(mmStr);
+  const dayNum = Number(ddStr);
+  const holiday = holidays.find((h) => h.isActive && h.month === monthNum && h.day === dayNum);
+  if (holiday) {
+    return {
+      open: false,
+      source: 'holiday',
+      reason: `Holiday: ${holiday.name}`,
+      publicReason: holiday.name,
+      sessions: [],
+      breaks: [],
+    };
+  }
+
+  const vacation = vacations.find(
+    (v) => v.isActive && dateStr >= v.startDate && dateStr <= v.endDate
+  );
+  if (vacation) {
+    return {
+      open: false,
+      source: 'vacation',
+      reason: `Vacation: ${vacation.name}`,
+      publicReason: 'Unavailable',
+      sessions: [],
+      breaks: [],
+    };
+  }
+
+  if (override && override.mode === 'custom_hours' && override.sessions.length > 0) {
+    return {
+      open: true,
+      source: 'custom_override',
+      reason: override.label,
+      publicReason: override.label,
+      sessions: override.sessions,
+      breaks: override.breaks || [],
+    };
+  }
+
+  const dow = getDayOfWeekNairobi(dateStr);
+  const daySchedule = settings.weeklySchedule?.[String(dow)];
+  if (!daySchedule || !daySchedule.enabled || !daySchedule.sessions?.length) {
+    return {
+      open: false,
+      source: 'non_working_day',
+      reason: 'Non-working day',
+      publicReason: 'Closed',
+      sessions: [],
+      breaks: [],
+    };
+  }
+
+  return {
+    open: true,
+    source: 'weekly',
+    sessions: daySchedule.sessions,
+    breaks: daySchedule.breaks || [],
+  };
+}
+
+function generateCandidateSlots(
+  sessions: TimeRange[],
+  breaks: BreakRange[],
+  duration: number,
+  stepMinutes: number
+): Array<{ startMinutes: number; endMinutes: number; startTime: string; endTime: string; inBreak?: string }> {
+  const step = Math.max(15, stepMinutes);
+  const results: Array<{
+    startMinutes: number;
+    endMinutes: number;
+    startTime: string;
+    endTime: string;
+    inBreak?: string;
+  }> = [];
+  const seenStarts = new Set<number>();
+
+  for (const session of sessions) {
+    const startMins = parseMinutes(session.start);
+    const endMins = parseMinutes(session.end);
+    for (let current = startMins; current + duration <= endMins; current += step) {
+      if (seenStarts.has(current)) continue;
+      const slotEndMins = current + duration;
+      const hitBreak = breaks.find(
+        (b) => !(slotEndMins <= parseMinutes(b.start) || current >= parseMinutes(b.end))
+      );
+      seenStarts.add(current);
+      results.push({
+        startMinutes: current,
+        endMinutes: slotEndMins,
+        startTime: formatMinutes(current),
+        endTime: formatMinutes(slotEndMins),
+        inBreak: hitBreak ? hitBreak.label || 'Break' : undefined,
+      });
+    }
+  }
+
+  results.sort((a, b) => a.startMinutes - b.startMinutes);
+  return results;
+}
+
 export async function getAvailableSlotsForDate(
   date: string,
   serviceId?: string,
-  ignoreAppointmentId?: string
+  ignoreAppointmentId?: string,
+  options?: { publicView?: boolean; ignoreGlobalPause?: boolean }
 ): Promise<{
   date: string;
   blocked: boolean;
   reason?: string;
+  source?: ResolvedDaySchedule['source'];
+  onlineBookingEnabled: boolean;
   slots: TimeSlotOption[];
   settings: AppointmentSettings;
 }> {
@@ -1363,14 +2322,29 @@ export async function getAvailableSlotsForDate(
   const selectedService = services.find((s) => s.id === serviceId) || services[0];
   const duration = selectedService?.durationMinutes || settings.slotDuration || 30;
   const buffer = settings.bufferMinutes || 0;
+  const step = settings.bookingIntervalMinutes || 30;
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return { date, blocked: true, reason: 'Invalid date', slots: [], settings };
+    return {
+      date,
+      blocked: true,
+      reason: 'Invalid date',
+      onlineBookingEnabled: settings.onlineBookingEnabled,
+      slots: [],
+      settings,
+    };
   }
 
   const nairobiNow = getNairobiDateTimeParts();
   if (date < nairobiNow.dateStr) {
-    return { date, blocked: true, reason: 'Past date cannot be booked', slots: [], settings };
+    return {
+      date,
+      blocked: true,
+      reason: 'Past date cannot be booked',
+      onlineBookingEnabled: settings.onlineBookingEnabled,
+      slots: [],
+      settings,
+    };
   }
 
   const maxDate = addDaysToDateStr(nairobiNow.dateStr, settings.maxBookingDays || 60);
@@ -1379,30 +2353,44 @@ export async function getAvailableSlotsForDate(
       date,
       blocked: true,
       reason: `Bookings are limited to ${settings.maxBookingDays} days in advance`,
+      onlineBookingEnabled: settings.onlineBookingEnabled,
       slots: [],
       settings,
     };
   }
 
-  const dow = getDayOfWeekNairobi(date);
-  if (!settings.workingDays.includes(dow)) {
-    return { date, blocked: true, reason: 'Non-working day', slots: [], settings };
+  const [blockedDates, overrides, holidays, vacations, allApps, blockedSlots, calendarBusy] =
+    await Promise.all([
+      getBlockedDates(),
+      getSpecialDateOverrides(),
+      getAnnualHolidays(),
+      getVacationPeriods(),
+      getAllAppointments(),
+      getBlockedTimeSlots(date),
+      getCalendarBusySlots(date),
+    ]);
+
+  const resolved = resolveEffectiveDaySchedule(
+    date,
+    settings,
+    blockedDates,
+    overrides,
+    holidays,
+    vacations,
+    Boolean(options?.ignoreGlobalPause)
+  );
+
+  if (!resolved.open) {
+    return {
+      date,
+      blocked: true,
+      source: resolved.source,
+      reason: options?.publicView ? resolved.publicReason || 'Unavailable' : resolved.reason,
+      onlineBookingEnabled: settings.onlineBookingEnabled,
+      slots: [],
+      settings,
+    };
   }
-
-  const blockedDates = await getBlockedDates();
-  if (blockedDates.includes(date)) {
-    return { date, blocked: true, reason: 'Date blocked by administrator', slots: [], settings };
-  }
-
-  const startMins = parseMinutes(settings.startHour || '09:00');
-  const endMins = parseMinutes(settings.endHour || '17:00');
-  const step = Math.max(15, duration + buffer);
-
-  const [allApps, blockedSlots, calendarBusy] = await Promise.all([
-    getAllAppointments(),
-    getBlockedTimeSlots(date),
-    getCalendarBusySlots(date),
-  ]);
 
   const activeDayApps = allApps.filter(
     (a) =>
@@ -1413,16 +2401,21 @@ export async function getAvailableSlotsForDate(
   );
 
   const minAdvanceMins = (settings.minAdvanceHours || 0) * 60;
+  const candidates = generateCandidateSlots(resolved.sessions, resolved.breaks, duration, step);
   const slots: TimeSlotOption[] = [];
 
-  for (let current = startMins; current + duration <= endMins; current += step) {
-    const slotStart = formatMinutes(current);
-    const slotEnd = formatMinutes(current + duration);
+  for (const cand of candidates) {
+    const { startMinutes: current, endMinutes: slotEndMins, startTime: slotStart, endTime: slotEnd } = cand;
+
+    if (cand.inBreak) {
+      // Breaks are completely excluded from selectable slots (not returned as open)
+      continue;
+    }
 
     let unavailableReason: string | undefined;
 
     if (date === nairobiNow.dateStr && current < nairobiNow.minutesSinceMidnight + minAdvanceMins) {
-      unavailableReason = 'Too close to current time or in the past';
+      unavailableReason = options?.publicView ? 'Unavailable' : 'Too close to current time or in the past';
     }
 
     if (!unavailableReason) {
@@ -1430,7 +2423,7 @@ export async function getAvailableSlotsForDate(
         (bs) => !(slotEnd <= bs.startTime || slotStart >= bs.endTime)
       );
       if (overlapsBlockedSlot) {
-        unavailableReason = 'Blocked by administrator';
+        unavailableReason = options?.publicView ? 'Unavailable' : 'Blocked by administrator';
       }
     }
 
@@ -1438,19 +2431,20 @@ export async function getAvailableSlotsForDate(
       const overlapsApp = activeDayApps.some((app) => {
         const appStart = parseMinutes(app.startTime);
         const appEndWithBuffer = parseMinutes(app.endTime) + buffer;
-        return !(current + duration <= appStart - buffer || current >= appEndWithBuffer);
+        return !(slotEndMins <= appStart - buffer || current >= appEndWithBuffer);
       });
       if (overlapsApp) {
-        unavailableReason = 'Already booked';
+        unavailableReason = options?.publicView ? 'Unavailable' : 'Already booked';
       }
     }
 
     if (!unavailableReason && calendarBusy.length > 0) {
       const overlapsCalendar = calendarBusy.some(
-        (b) => !(current + duration <= b.startMinutes || current >= b.endMinutes)
+        (b) => !(slotEndMins <= b.startMinutes || current >= b.endMinutes)
       );
       if (overlapsCalendar) {
-        unavailableReason = 'Busy on Google Calendar';
+        // Never leak private Google Calendar event titles or details to public visitors
+        unavailableReason = options?.publicView ? 'Unavailable' : 'Busy on Google Calendar';
       }
     }
 
@@ -1462,21 +2456,32 @@ export async function getAvailableSlotsForDate(
     });
   }
 
-  return { date, blocked: false, slots, settings };
+  return {
+    date,
+    blocked: false,
+    source: resolved.source,
+    onlineBookingEnabled: settings.onlineBookingEnabled,
+    slots,
+    settings,
+  };
 }
 
 export async function getMonthAvailability(
   yearMonth: string, // YYYY-MM
-  serviceId?: string
+  serviceId?: string,
+  options?: { publicView?: boolean; ignoreGlobalPause?: boolean }
 ): Promise<{
   month: string;
   timezone: string;
   workingDays: number[];
+  onlineBookingEnabled: boolean;
+  onlineBookingDisabledMessage?: string;
   dates: Array<{
     date: string;
     available: boolean;
     availableSlotCount: number;
     reason?: string;
+    overrideLabel?: string;
   }>;
 }> {
   if (!/^\d{4}-\d{2}$/.test(yearMonth)) {
@@ -1484,21 +2489,22 @@ export async function getMonthAvailability(
   }
 
   const [year, month] = yearMonth.split('-').map(Number);
-  const daysInMonth = new Date(year, month, 0).getDate();
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const settings = await getAppointmentSettings();
   const services = await getAllServices(true);
   const selectedService = services.find((s) => s.id === serviceId) || services[0];
   const duration = selectedService?.durationMinutes || settings.slotDuration || 30;
   const buffer = settings.bufferMinutes || 0;
-  const step = Math.max(15, duration + buffer);
-  const startMins = parseMinutes(settings.startHour || '09:00');
-  const endMins = parseMinutes(settings.endHour || '17:00');
+  const step = settings.bookingIntervalMinutes || 30;
   const minAdvanceMins = (settings.minAdvanceHours || 0) * 60;
 
   const nairobiNow = getNairobiDateTimeParts();
   const maxDate = addDaysToDateStr(nairobiNow.dateStr, settings.maxBookingDays || 60);
-  const [blockedDates, allBlockedSlots, allApps] = await Promise.all([
+  const [blockedDates, overrides, holidays, vacations, allBlockedSlots, allApps] = await Promise.all([
     getBlockedDates(),
+    getSpecialDateOverrides(),
+    getAnnualHolidays(),
+    getVacationPeriods(),
     getBlockedTimeSlots(),
     getAllAppointments(),
   ]);
@@ -1508,6 +2514,7 @@ export async function getMonthAvailability(
     available: boolean;
     availableSlotCount: number;
     reason?: string;
+    overrideLabel?: string;
   }> = [];
 
   for (let day = 1; day <= daysInMonth; day++) {
@@ -1520,12 +2527,24 @@ export async function getMonthAvailability(
       dates.push({ date: dateStr, available: false, availableSlotCount: 0, reason: 'Outside window' });
       continue;
     }
-    if (!settings.workingDays.includes(getDayOfWeekNairobi(dateStr))) {
-      dates.push({ date: dateStr, available: false, availableSlotCount: 0, reason: 'Non-working day' });
-      continue;
-    }
-    if (blockedDates.includes(dateStr)) {
-      dates.push({ date: dateStr, available: false, availableSlotCount: 0, reason: 'Blocked' });
+
+    const resolved = resolveEffectiveDaySchedule(
+      dateStr,
+      settings,
+      blockedDates,
+      overrides,
+      holidays,
+      vacations,
+      Boolean(options?.ignoreGlobalPause)
+    );
+
+    if (!resolved.open) {
+      dates.push({
+        date: dateStr,
+        available: false,
+        availableSlotCount: 0,
+        reason: options?.publicView ? resolved.publicReason || 'Unavailable' : resolved.reason,
+      });
       continue;
     }
 
@@ -1536,21 +2555,21 @@ export async function getMonthAvailability(
         a.status !== 'REJECTED'
     );
     const dayBlockedSlots = allBlockedSlots.filter((b) => b.slotDate === dateStr);
+    const candidates = generateCandidateSlots(resolved.sessions, resolved.breaks, duration, step);
 
     let freeCount = 0;
-    for (let current = startMins; current + duration <= endMins; current += step) {
-      const slotStart = formatMinutes(current);
-      const slotEnd = formatMinutes(current + duration);
-      if (dateStr === nairobiNow.dateStr && current < nairobiNow.minutesSinceMidnight + minAdvanceMins) {
+    for (const cand of candidates) {
+      if (cand.inBreak) continue;
+      if (dateStr === nairobiNow.dateStr && cand.startMinutes < nairobiNow.minutesSinceMidnight + minAdvanceMins) {
         continue;
       }
-      if (dayBlockedSlots.some((bs) => !(slotEnd <= bs.startTime || slotStart >= bs.endTime))) {
+      if (dayBlockedSlots.some((bs) => !(cand.endTime <= bs.startTime || cand.startTime >= bs.endTime))) {
         continue;
       }
       const overlaps = dayApps.some((app) => {
         const appStart = parseMinutes(app.startTime);
         const appEndWithBuffer = parseMinutes(app.endTime) + buffer;
-        return !(current + duration <= appStart - buffer || current >= appEndWithBuffer);
+        return !(cand.endMinutes <= appStart - buffer || cand.startMinutes >= appEndWithBuffer);
       });
       if (!overlaps) freeCount += 1;
     }
@@ -1560,6 +2579,7 @@ export async function getMonthAvailability(
       available: freeCount > 0,
       availableSlotCount: freeCount,
       reason: freeCount === 0 ? 'Fully booked' : undefined,
+      overrideLabel: resolved.source === 'custom_override' ? resolved.reason : undefined,
     });
   }
 
@@ -1567,8 +2587,126 @@ export async function getMonthAvailability(
     month: yearMonth,
     timezone: 'Africa/Nairobi',
     workingDays: settings.workingDays,
+    onlineBookingEnabled: settings.onlineBookingEnabled,
+    onlineBookingDisabledMessage: settings.onlineBookingEnabled
+      ? undefined
+      : settings.onlineBookingDisabledMessage,
     dates,
   };
+}
+
+/**
+ * Detects existing active appointments that fall outside the current availability rules.
+ * NEVER deletes, cancels, or modifies appointments — only flags them for administrator review.
+ */
+export async function getAvailabilityConflicts(): Promise<AvailabilityConflictRecord[]> {
+  const nairobiNow = getNairobiDateTimeParts();
+  const [settings, blockedDates, overrides, holidays, vacations, allBlockedSlots, allApps] =
+    await Promise.all([
+      getAppointmentSettings(),
+      getBlockedDates(),
+      getSpecialDateOverrides(),
+      getAnnualHolidays(),
+      getVacationPeriods(),
+      getBlockedTimeSlots(),
+      getAllAppointments(),
+    ]);
+
+  const activeFutureApps = allApps.filter(
+    (a) =>
+      a.appointmentDate >= nairobiNow.dateStr &&
+      (a.status === 'PENDING' || a.status === 'APPROVED' || a.status === 'RESCHEDULED')
+  );
+
+  const conflicts: AvailabilityConflictRecord[] = [];
+
+  for (const app of activeFutureApps) {
+    const resolved = resolveEffectiveDaySchedule(
+      app.appointmentDate,
+      settings,
+      blockedDates,
+      overrides,
+      holidays,
+      vacations,
+      true // global online pause doesn't invalidate already-confirmed bookings
+    );
+
+    const base = {
+      appointmentId: app.id,
+      referenceNumber: app.referenceNumber,
+      clientName: app.client?.fullName || 'Client',
+      clientEmail: app.client?.email || '',
+      clientPhone: app.client?.phone || '',
+      appointmentTitle: app.appointmentTitle || app.serviceName,
+      appointmentSource: app.appointmentSource,
+      appointmentDate: app.appointmentDate,
+      startTime: app.startTime,
+      endTime: app.endTime,
+      status: app.status,
+    };
+
+    if (!resolved.open) {
+      const cat: AvailabilityConflictRecord['category'] =
+        resolved.source === 'holiday'
+          ? 'holiday'
+          : resolved.source === 'vacation'
+          ? 'vacation'
+          : resolved.source === 'blocked_override' || resolved.source === 'blocked_date'
+          ? 'blocked_date'
+          : 'non_working_day';
+      conflicts.push({
+        ...base,
+        category: cat,
+        reason: resolved.reason || 'Falls on an unavailable day',
+      });
+      continue;
+    }
+
+    const appStart = parseMinutes(app.startTime);
+    const appEnd = parseMinutes(app.endTime);
+
+    const fitsInSession = resolved.sessions.some(
+      (s) => appStart >= parseMinutes(s.start) && appEnd <= parseMinutes(s.end)
+    );
+    if (!fitsInSession) {
+      const hoursSummary = resolved.sessions.map((s) => `${s.start}–${s.end}`).join(', ');
+      conflicts.push({
+        ...base,
+        category: 'outside_hours',
+        reason: `Outside configured working hours (${hoursSummary} EAT)`,
+      });
+      continue;
+    }
+
+    const hitBreak = resolved.breaks.find(
+      (b) => !(appEnd <= parseMinutes(b.start) || appStart >= parseMinutes(b.end))
+    );
+    if (hitBreak) {
+      conflicts.push({
+        ...base,
+        category: 'during_break',
+        reason: `Overlaps configured break (${hitBreak.label || 'Break'}: ${hitBreak.start}–${hitBreak.end} EAT)`,
+      });
+      continue;
+    }
+
+    const hitBlockedSlot = allBlockedSlots.find(
+      (bs) =>
+        bs.slotDate === app.appointmentDate &&
+        !(app.endTime <= bs.startTime || app.startTime >= bs.endTime)
+    );
+    if (hitBlockedSlot) {
+      conflicts.push({
+        ...base,
+        category: 'blocked_slot',
+        reason: `Overlaps blocked time slot (${hitBlockedSlot.startTime}–${hitBlockedSlot.endTime} EAT)`,
+      });
+    }
+  }
+
+  return conflicts.sort((a, b) =>
+    `${a.appointmentDate} ${a.startTime}`.localeCompare(`${b.appointmentDate} ${b.startTime}`)
+  );
 }
 
 // ======================= NOTIFICATIONS =======================

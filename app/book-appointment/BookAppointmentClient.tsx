@@ -45,12 +45,15 @@ interface MonthDateEntry {
   available: boolean;
   availableSlotCount: number;
   reason?: string;
+  overrideLabel?: string;
 }
 
 interface MonthAvailability {
   month: string;
   timezone: string;
   workingDays: number[];
+  onlineBookingEnabled?: boolean;
+  onlineBookingDisabledMessage?: string;
   dates: MonthDateEntry[];
 }
 
@@ -166,16 +169,27 @@ export default function BookAppointmentClient({
       const res = await fetch(
         `/api/appointments/availability?month=${encodeURIComponent(
           yearMonth
-        )}&serviceId=${encodeURIComponent(serviceId || '')}`
+        )}&serviceId=${encodeURIComponent(serviceId || '')}`,
+        { cache: 'no-store' }
       );
       const data = await res.json();
       if (data.ok && Array.isArray(data.dates)) {
+        const nextDates = data.dates as MonthDateEntry[];
         setMonthData({
           month: data.month,
           timezone: data.timezone || 'Africa/Nairobi',
-          workingDays: data.workingDays || [1, 2, 3, 4, 5],
-          dates: data.dates,
+          workingDays: data.workingDays || [],
+          onlineBookingEnabled: data.onlineBookingEnabled !== false,
+          onlineBookingDisabledMessage: data.onlineBookingDisabledMessage,
+          dates: nextDates,
         });
+        if (selectedDate) {
+          const match = nextDates.find((d) => d.date === selectedDate);
+          if (match && !match.available) {
+            setSelectedDate('');
+            setSelectedSlot('');
+          }
+        }
       }
     } catch {
       // keep previous month data safely
@@ -192,10 +206,22 @@ export default function BookAppointmentClient({
       const res = await fetch(
         `/api/appointments/availability?date=${encodeURIComponent(
           date
-        )}&serviceId=${encodeURIComponent(service.id)}`
+        )}&serviceId=${encodeURIComponent(service.id)}`,
+        { cache: 'no-store' }
       );
       const data = await res.json();
-      setAvailableSlots(data.slots || []);
+      const nextSlots = (data.slots || []) as TimeSlotOption[];
+      setAvailableSlots(nextSlots);
+      if (data.onlineBookingEnabled === false) {
+        setMonthData((prev) => ({
+          ...prev,
+          onlineBookingEnabled: false,
+          onlineBookingDisabledMessage: data.reason || prev.onlineBookingDisabledMessage,
+        }));
+      }
+      if (selectedSlot && !nextSlots.some((s) => s.startTime === selectedSlot && s.available)) {
+        setSelectedSlot('');
+      }
     } catch {
       setAvailableSlots([]);
     } finally {
@@ -392,7 +418,35 @@ export default function BookAppointmentClient({
         </div>
 
         <div className="rounded-3xl border border-white/15 bg-black/65 p-5 sm:p-10 backdrop-blur-xl shadow-2xl">
-          {step < 6 && (
+          {monthData.onlineBookingEnabled === false && step < 6 && (
+            <div className="mb-8 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-6 text-center space-y-4">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/20 text-amber-300">
+                <AlertCircle className="h-6 w-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-lg font-extrabold text-white">
+                  {locale === 'sw'
+                    ? 'Miadi ya Mtandaoni Imesitishwa kwa Muda'
+                    : 'Online Booking Is Temporarily Paused'}
+                </h2>
+                <p className="text-xs sm:text-sm text-amber-100/85 max-w-lg mx-auto">
+                  {monthData.onlineBookingDisabledMessage ||
+                    'Online consultations are temporarily paused. Please contact us on WhatsApp or check back soon.'}
+                </p>
+              </div>
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-500 transition-colors"
+              >
+                <MessageCircle className="h-4 w-4" />
+                <span>{locale === 'sw' ? 'Wasiliana Nasi WhatsApp' : 'Contact Us on WhatsApp'}</span>
+              </a>
+            </div>
+          )}
+
+          {step < 6 && monthData.onlineBookingEnabled !== false && (
             <div className="mb-8 border-b border-white/10 pb-6">
               <div className="flex items-center justify-between text-xs font-bold text-zinc-400 mb-2.5">
                 <span className="font-mono tabular-nums">
@@ -430,7 +484,7 @@ export default function BookAppointmentClient({
           )}
 
           <AnimatePresence mode="wait">
-            {step === 1 && (
+            {monthData.onlineBookingEnabled !== false && step === 1 && (
               <motion.div
                 key="step1"
                 initial={{ opacity: 0, x: 10 }}
@@ -483,7 +537,7 @@ export default function BookAppointmentClient({
               </motion.div>
             )}
 
-            {step === 2 && (
+            {monthData.onlineBookingEnabled !== false && step === 2 && (
               <motion.div
                 key="step2"
                 initial={{ opacity: 0, x: 10 }}
@@ -538,7 +592,7 @@ export default function BookAppointmentClient({
               </motion.div>
             )}
 
-            {step === 3 && (
+            {monthData.onlineBookingEnabled !== false && step === 3 && (
               <motion.div
                 key="step3"
                 initial={{ opacity: 0, x: 10 }}
@@ -666,7 +720,7 @@ export default function BookAppointmentClient({
               </motion.div>
             )}
 
-            {step === 4 && (
+            {monthData.onlineBookingEnabled !== false && step === 4 && (
               <motion.div
                 key="step4"
                 initial={{ opacity: 0, x: 10 }}
@@ -722,7 +776,7 @@ export default function BookAppointmentClient({
               </motion.div>
             )}
 
-            {step === 5 && (
+            {monthData.onlineBookingEnabled !== false && step === 5 && (
               <motion.div
                 key="step5"
                 initial={{ opacity: 0, x: 10 }}
@@ -977,7 +1031,7 @@ export default function BookAppointmentClient({
             )}
           </AnimatePresence>
 
-          {step < 6 && (
+          {step < 6 && monthData.onlineBookingEnabled !== false && (
             <div className="mt-8 flex items-center justify-between border-t border-white/10 pt-6">
               {step > 1 ? (
                 <button

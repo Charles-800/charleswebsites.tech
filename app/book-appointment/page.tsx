@@ -54,7 +54,8 @@ export default async function BookAppointmentPage() {
   const currentMonth = nairobiNow.dateStr.slice(0, 7);
   const initialMonthAvailability = await getMonthAvailability(
     currentMonth,
-    initialServices[0]?.id
+    initialServices[0]?.id,
+    { publicView: true }
   );
 
   const breadcrumbSchema = buildBreadcrumbSchema([
