@@ -60,6 +60,7 @@ import type {
   EmailStatusInfo,
   GoogleCalendarEventItem,
   NotificationLogItem,
+  SmsStatusInfo,
 } from './types';
 import CalendarSchedulePanel from './components/CalendarSchedulePanel';
 import {
@@ -99,6 +100,7 @@ interface AdminDashboardClientProps {
   initialActivityLogs: ActivityLogItem[];
   initialCalendarStatus: CalendarStatusInfo;
   initialEmailStatus: EmailStatusInfo;
+  initialSmsStatus?: SmsStatusInfo;
   initialChatLeads: DashboardChatLead[];
   todayNairobi: string;
 }
@@ -194,6 +196,7 @@ export default function AdminDashboardClient({
   initialActivityLogs,
   initialCalendarStatus,
   initialEmailStatus,
+  initialSmsStatus,
   initialChatLeads,
   todayNairobi,
 }: AdminDashboardClientProps) {
@@ -222,6 +225,7 @@ export default function AdminDashboardClient({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [sourceFilter, setSourceFilter] = useState<string>('ALL');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -526,7 +530,7 @@ export default function AdminDashboardClient({
     includeGoogleBearer = true
   ) => {
     if (payload._refreshOnly) {
-      showToast('success', successMsg);
+      if (successMsg) showToast('success', successMsg);
       await refreshAllData();
       return;
     }
@@ -603,6 +607,9 @@ export default function AdminDashboardClient({
       list = list.filter((a) => a.status === statusFilter);
     }
 
+    if (sourceFilter !== 'ALL') {
+      list = list.filter((a) => (a.appointmentSource || 'client_online') === sourceFilter);
+    }
     if (dateFrom) list = list.filter((a) => a.appointmentDate >= dateFrom);
     if (dateTo) list = list.filter((a) => a.appointmentDate <= dateTo);
 
@@ -611,6 +618,7 @@ export default function AdminDashboardClient({
       list = list.filter(
         (a) =>
           a.referenceNumber.toLowerCase().includes(q) ||
+          (a.appointmentTitle || '').toLowerCase().includes(q) ||
           (a.client?.fullName || '').toLowerCase().includes(q) ||
           (a.client?.email || '').toLowerCase().includes(q) ||
           (a.client?.phone || '').toLowerCase().includes(q) ||
@@ -618,11 +626,13 @@ export default function AdminDashboardClient({
       );
     }
     return list;
-  }, [appointments, activeTab, statusFilter, dateFrom, dateTo, searchQuery]);
+  }, [appointments, activeTab, statusFilter, sourceFilter, dateFrom, dateTo, searchQuery]);
 
   const exportCsv = () => {
     const headers = [
       'Reference',
+      'Source',
+      'Title',
       'Status',
       'Client Name',
       'Email',
@@ -632,21 +642,25 @@ export default function AdminDashboardClient({
       'Date',
       'Start Time',
       'End Time',
-      'Meeting Type',
+      'Meeting Method',
+      'Created By Admin ID',
       'Budget',
     ];
     const rows = filteredAppointments.map((a) => [
       a.referenceNumber,
+      a.appointmentSource === 'admin_manual' ? 'Admin Manual Booking' : 'Client Online Booking',
+      a.appointmentTitle || a.serviceName || a.serviceId,
       a.status,
       a.client?.fullName || '',
-      a.client?.email || '',
+      a.client?.email && !a.client.email.endsWith('.invalid') ? a.client.email : '',
       a.client?.phone || '',
       a.client?.company || '',
       a.serviceName || a.serviceId,
       a.appointmentDate,
       a.startTime,
       a.endTime,
-      a.meetingType,
+      (a.meetingMethod || a.meetingType).replace('_', ' '),
+      a.createdByAdminId || '',
       a.budgetRange || '',
     ]);
     const csv = [headers, ...rows]
@@ -780,13 +794,28 @@ export default function AdminDashboardClient({
               <div key={app.id} className="p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="font-mono text-[11px] font-bold text-[#C4A5FF]">
-                      {app.referenceNumber}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-[11px] font-bold text-[#C4A5FF]">
+                        {app.referenceNumber}
+                      </span>
+                      <span
+                        className={`rounded border px-1.5 py-0.5 text-[9px] font-bold ${
+                          app.appointmentSource === 'admin_manual'
+                            ? 'border-[#7137D8]/50 bg-[#7137D8]/20 text-[#D7C2FF]'
+                            : 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                        }`}
+                      >
+                        {app.appointmentSource === 'admin_manual' ? 'Admin Manual' : 'Client Online'}
+                      </span>
+                    </div>
                     <p className="text-sm font-extrabold text-white truncate">
                       {app.client?.fullName || 'Client'}
                     </p>
-                    <p className="text-[11px] text-zinc-400 truncate">{app.client?.email}</p>
+                    <p className="text-[11px] text-zinc-400 truncate">
+                      {app.client?.email && !app.client.email.endsWith('.invalid')
+                        ? app.client.email
+                        : 'No email'}
+                    </p>
                     <p className="text-[11px] font-mono text-zinc-500">{app.client?.phone}</p>
                   </div>
                   <span
@@ -800,9 +829,9 @@ export default function AdminDashboardClient({
 
                 <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-black/40 p-3 text-[11px]">
                   <div>
-                    <p className="text-zinc-500">Purpose / Service</p>
+                    <p className="text-zinc-500">Title / Service</p>
                     <p className="font-semibold text-zinc-200 truncate">
-                      {app.serviceName || app.serviceId}
+                      {app.appointmentTitle || app.serviceName || app.serviceId}
                     </p>
                   </div>
                   <div>
@@ -944,16 +973,40 @@ export default function AdminDashboardClient({
                 return (
                   <tr key={app.id} className="hover:bg-white/[0.03] transition-colors align-top">
                     <td className="px-4 py-3.5">
-                      <span className="font-mono text-[10px] font-bold text-[#C4A5FF] block">
-                        {app.referenceNumber}
-                      </span>
-                      <p className="font-bold text-white">{app.client?.fullName || 'Client'}</p>
-                      <p className="text-[11px] text-zinc-400">{app.client?.email}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[10px] font-bold text-[#C4A5FF]">
+                          {app.referenceNumber}
+                        </span>
+                        <span
+                          className={`rounded border px-1.5 py-0.5 text-[9px] font-bold ${
+                            app.appointmentSource === 'admin_manual'
+                              ? 'border-[#7137D8]/50 bg-[#7137D8]/20 text-[#D7C2FF]'
+                              : 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                          }`}
+                        >
+                          {app.appointmentSource === 'admin_manual' ? 'Admin Manual' : 'Client Online'}
+                        </span>
+                      </div>
+                      <p className="font-bold text-white mt-0.5">{app.client?.fullName || 'Client'}</p>
+                      <p className="text-[11px] text-zinc-400">
+                        {app.client?.email && !app.client.email.endsWith('.invalid')
+                          ? app.client.email
+                          : 'No email'}
+                      </p>
                       <p className="text-[11px] font-mono text-zinc-500">{app.client?.phone}</p>
                     </td>
-                    <td className="px-4 py-3.5 text-zinc-200 max-w-[190px]">
-                      <p className="font-semibold">{app.serviceName || app.serviceId}</p>
-                      <p className="text-[10px] uppercase text-zinc-500 mt-0.5">{app.meetingType}</p>
+                    <td className="px-4 py-3.5 text-zinc-200 max-w-[210px]">
+                      <p className="font-semibold truncate">
+                        {app.appointmentTitle || app.serviceName || app.serviceId}
+                      </p>
+                      {app.appointmentTitle && (
+                        <p className="text-[10px] text-zinc-400 truncate">
+                          {app.serviceName || app.serviceId}
+                        </p>
+                      )}
+                      <p className="text-[10px] uppercase text-zinc-500 mt-0.5">
+                        {(app.meetingMethod || app.meetingType).replace('_', ' ')}
+                      </p>
                     </td>
                     <td className="px-4 py-3.5 font-mono whitespace-nowrap">
                       <p className="font-bold text-white">{app.appointmentDate}</p>
@@ -1167,10 +1220,10 @@ export default function AdminDashboardClient({
             <button
               type="button"
               onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#7137D8] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#5E28C2] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#7137D8] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#5E28C2] shadow-lg shadow-[#7137D8]/20 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>New Appointment</span>
+              <span>Add Appointment</span>
             </button>
             <button
               type="button"
@@ -1431,12 +1484,12 @@ export default function AdminDashboardClient({
 
           {isAppointmentListTab && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                 <div className="relative lg:col-span-2">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
                   <input
                     type="text"
-                    placeholder="Search reference, client, email, phone..."
+                    placeholder="Search title, ref, client, email, phone..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="w-full rounded-xl border border-white/15 bg-black/60 pl-9 pr-3 py-2 text-xs text-white focus:border-[#7137D8] focus:outline-none"
@@ -1458,6 +1511,17 @@ export default function AdminDashboardClient({
                     <option value="CANCELLED">CANCELLED</option>
                   </select>
                 )}
+
+                <select
+                  value={sourceFilter}
+                  onChange={(e) => setSourceFilter(e.target.value)}
+                  className="rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white"
+                  aria-label="Filter by source"
+                >
+                  <option value="ALL">All Sources</option>
+                  <option value="client_online">Client Online Booking</option>
+                  <option value="admin_manual">Admin Manual Booking</option>
+                </select>
 
                 <input
                   type="date"
@@ -1496,6 +1560,7 @@ export default function AdminDashboardClient({
               onRefreshGoogleEvents={() => fetchGoogleEventsWithToken(googleAccessToken)}
               todayNairobi={todayNairobi}
               onSelectAppointment={(app) => setDetailApp(app)}
+              onAddAppointment={() => setShowAddModal(true)}
               onRefreshData={refreshAllData}
               onToast={showToast}
             />
@@ -1574,11 +1639,15 @@ export default function AdminDashboardClient({
       {detailApp && (
         <AppointmentDetailModal
           appointment={detailApp}
+          services={services}
+          admins={admins}
+          smsStatus={initialSmsStatus}
           googleAccessToken={googleAccessToken}
           onClose={() => setDetailApp(null)}
           onAction={handleAppointmentAction}
           onOpenRejectDialog={(app) => setRejectTarget(app)}
           onOpenRescheduleDialog={(app) => setRescheduleTarget(app)}
+          onToast={showToast}
         />
       )}
 
@@ -1605,6 +1674,11 @@ export default function AdminDashboardClient({
           services={services}
           todayNairobi={todayNairobi}
           googleAccessToken={googleAccessToken}
+          googleConnected={Boolean(
+            googleAccessToken || calendarStatus.serverConfigured || calendarStatus.connected
+          )}
+          smsStatus={initialSmsStatus}
+          defaultLocation={settings.physicalLocation}
           onClose={() => setShowAddModal(false)}
           onCreated={refreshAllData}
           onToast={showToast}

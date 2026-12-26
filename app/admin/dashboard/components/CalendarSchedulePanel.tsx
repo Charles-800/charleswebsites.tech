@@ -40,8 +40,22 @@ interface CalendarSchedulePanelProps {
   onRefreshGoogleEvents: () => Promise<void>;
   todayNairobi: string;
   onSelectAppointment: (app: DashboardAppointment) => void;
+  onAddAppointment?: () => void;
   onRefreshData: () => Promise<void>;
   onToast: (type: 'success' | 'error', msg: string) => void;
+}
+
+function getCalItemStyle(app: DashboardAppointment): string {
+  if (app.status === 'CANCELLED' || app.status === 'REJECTED') {
+    return 'border-l-2 border-l-rose-500/70 bg-rose-500/10 text-zinc-400 line-through';
+  }
+  if (app.status === 'PENDING') {
+    return 'border-l-2 border-l-amber-400 bg-amber-500/10 text-amber-100';
+  }
+  if (app.appointmentSource === 'admin_manual') {
+    return 'border-l-2 border-l-[#A77CFF] bg-[#7137D8]/20 text-white';
+  }
+  return 'border-l-2 border-l-emerald-400 bg-emerald-500/15 text-emerald-100';
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -74,10 +88,11 @@ export default function CalendarSchedulePanel({
   onRefreshGoogleEvents,
   todayNairobi,
   onSelectAppointment,
+  onAddAppointment,
   onRefreshData,
   onToast,
 }: CalendarSchedulePanelProps) {
-  const [viewMode, setViewMode] = useState<'month' | 'week' | 'day'>('month');
+  const [viewMode, setViewMode] = useState<'month' | 'week' | 'day' | 'agenda'>('month');
   const [focusDate, setFocusDate] = useState<string>(todayNairobi);
   const [blockDateInput, setBlockDateInput] = useState<string>(todayNairobi);
   const [blockDateReason, setBlockDateReason] = useState<string>('');
@@ -297,19 +312,31 @@ export default function CalendarSchedulePanel({
             </button>
           </div>
 
-          <div className="flex items-center rounded-xl border border-white/15 bg-black/50 p-1 text-xs font-bold">
-            {(['month', 'week', 'day'] as const).map((m) => (
+          <div className="flex flex-wrap items-center gap-2">
+            {onAddAppointment && (
               <button
-                key={m}
                 type="button"
-                onClick={() => setViewMode(m)}
-                className={`rounded-lg px-3 py-1.5 capitalize cursor-pointer ${
-                  viewMode === m ? 'bg-[#7137D8] text-white' : 'text-zinc-400 hover:text-white'
-                }`}
+                onClick={onAddAppointment}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#7137D8] px-3 py-2 text-xs font-extrabold text-white hover:bg-[#5E28C2] cursor-pointer"
               >
-                {m}
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Appointment</span>
               </button>
-            ))}
+            )}
+            <div className="flex items-center rounded-xl border border-white/15 bg-black/50 p-1 text-xs font-bold">
+              {(['month', 'week', 'day', 'agenda'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setViewMode(m)}
+                  className={`rounded-lg px-3 py-1.5 capitalize cursor-pointer ${
+                    viewMode === m ? 'bg-[#7137D8] text-white' : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -481,9 +508,10 @@ export default function CalendarSchedulePanel({
                             e.stopPropagation();
                             onSelectAppointment(app);
                           }}
-                          className="w-full truncate rounded-md bg-white/10 px-1.5 py-0.5 text-left text-[10px] font-semibold text-zinc-200 hover:bg-[#7137D8]"
+                          className={`w-full truncate rounded-md px-1.5 py-0.5 text-left text-[10px] font-semibold hover:brightness-125 cursor-pointer ${getCalItemStyle(app)}`}
+                          title={`${app.appointmentSource === 'admin_manual' ? '[Admin] ' : '[Client] '}${app.appointmentTitle || app.client?.fullName || ''} (${app.status})`}
                         >
-                          {app.startTime} {app.client?.fullName}
+                          {app.startTime} {app.appointmentTitle || app.client?.fullName}
                         </button>
                       ))}
                       {dayApps.length > 2 && (
@@ -528,10 +556,17 @@ export default function CalendarSchedulePanel({
                           key={app.id}
                           type="button"
                           onClick={() => onSelectAppointment(app)}
-                          className="w-full rounded-lg border border-white/10 bg-white/5 p-2 text-left text-[11px] hover:border-[#7137D8]"
+                          className={`w-full rounded-lg border border-white/10 p-2 text-left text-[11px] hover:border-[#7137D8] cursor-pointer ${getCalItemStyle(app)}`}
                         >
-                          <p className="font-mono font-bold text-[#C4A5FF]">{app.startTime}</p>
-                          <p className="font-semibold text-white truncate">{app.client?.fullName}</p>
+                          <div className="flex items-center justify-between gap-1">
+                            <p className="font-mono font-bold text-[#C4A5FF]">{app.startTime}</p>
+                            <span className="text-[9px] font-bold uppercase opacity-80">
+                              {app.appointmentSource === 'admin_manual' ? 'Admin' : 'Client'}
+                            </span>
+                          </div>
+                          <p className="font-semibold text-white truncate">
+                            {app.appointmentTitle || app.client?.fullName}
+                          </p>
                           <p className="text-[10px] text-zinc-400">{app.status}</p>
                         </button>
                       ))}
@@ -566,28 +601,114 @@ export default function CalendarSchedulePanel({
                   <div
                     key={app.id}
                     onClick={() => onSelectAppointment(app)}
-                    className="flex flex-wrap items-center justify-between gap-4 py-3 cursor-pointer hover:bg-white/[0.02] px-2 rounded-lg"
+                    className={`flex flex-wrap items-center justify-between gap-4 py-3 cursor-pointer hover:brightness-110 px-3 rounded-lg mb-1.5 ${getCalItemStyle(app)}`}
                   >
                     <div className="flex items-center gap-4">
                       <span className="font-mono text-sm font-bold text-[#C4A5FF]">
                         {app.startTime} – {app.endTime}
                       </span>
                       <div>
-                        <p className="text-sm font-bold text-white">{app.client?.fullName}</p>
-                        <p className="text-xs text-zinc-400">
-                          {app.serviceName || app.serviceId} · {app.meetingType.toUpperCase()}
+                        <p className="text-sm font-bold text-white">
+                          {app.appointmentTitle || app.client?.fullName}
+                        </p>
+                        <p className="text-xs text-zinc-300">
+                          {app.client?.fullName} · {app.serviceName || app.serviceId} ·{' '}
+                          {(app.meetingMethod || app.meetingType).replace('_', ' ').toUpperCase()}
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-bold">
-                      {app.status}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-md border border-white/15 bg-black/40 px-2 py-0.5 text-[10px] font-bold">
+                        {app.appointmentSource === 'admin_manual' ? 'Admin Manual' : 'Client Online'}
+                      </span>
+                      <span className="rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-bold">
+                        {app.status}
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </div>
         )}
+
+        {viewMode === 'agenda' && (
+          <div className="space-y-3">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <CalendarIcon className="h-4 w-4 text-[#C4A5FF]" />
+              <span>Agenda / Full Appointment List</span>
+            </h3>
+            {appointments.length === 0 ? (
+              <p className="py-8 text-center text-xs text-zinc-400">
+                No appointments found.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+                {[...appointments]
+                  .sort((a, b) =>
+                    `${a.appointmentDate} ${a.startTime}`.localeCompare(
+                      `${b.appointmentDate} ${b.startTime}`
+                    )
+                  )
+                  .map((app) => (
+                    <button
+                      key={app.id}
+                      type="button"
+                      onClick={() => onSelectAppointment(app)}
+                      className={`w-full text-left rounded-xl border border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:border-[#7137D8] cursor-pointer ${getCalItemStyle(app)}`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                          <span className="font-bold text-white">
+                            {app.appointmentDate} · {app.startTime}–{app.endTime} EAT
+                          </span>
+                          <span className="text-[#C4A5FF]">{app.referenceNumber}</span>
+                        </div>
+                        <p className="text-sm font-extrabold text-white mt-0.5 truncate">
+                          {app.appointmentTitle || app.serviceName || app.serviceId}
+                        </p>
+                        <p className="text-xs text-zinc-300 truncate">
+                          {app.client?.fullName}
+                          {app.client?.phone ? ` · ${app.client.phone}` : ''} ·{' '}
+                          {(app.meetingMethod || app.meetingType).replace('_', ' ').toUpperCase()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                            app.appointmentSource === 'admin_manual'
+                              ? 'border-[#7137D8]/50 bg-[#7137D8]/25 text-[#D7C2FF]'
+                              : 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                          }`}
+                        >
+                          {app.appointmentSource === 'admin_manual' ? 'Admin Manual' : 'Client Online'}
+                        </span>
+                        <span className="rounded-md border border-white/15 bg-black/40 px-2.5 py-0.5 text-[10px] font-extrabold">
+                          {app.status}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Color Legend */}
+        <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center gap-4 text-[10px] text-zinc-400">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#A77CFF]" /> Admin Manual Booking
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" /> Client Confirmed
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> Pending Review
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-rose-500/80" /> Cancelled / Rejected
+          </span>
+        </div>
       </div>
 
       {/* Google Calendar Live Schedule & Appointment Sync */}

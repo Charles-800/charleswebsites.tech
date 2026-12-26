@@ -23,6 +23,7 @@ import {
   updateAppointmentCalendarEvent,
 } from './googleCalendar';
 import { logAdminActivity } from './adminAuth';
+import { sendSmsMessage, type SmsSendResult } from './smsService';
 
 export type AppointmentStatus =
   | 'PENDING'
@@ -56,6 +57,9 @@ export interface ClientRecord {
 
 export type GoogleMeetStatus = 'generated' | 'failed' | 'pending' | 'not_applicable';
 export type DeliveryEmailStatus = 'sent' | 'failed' | 'pending' | 'skipped';
+export type AppointmentSource = 'client_online' | 'admin_manual';
+export type MeetingMethod = 'google_meet' | 'phone_call' | 'physical';
+export type NotificationPreference = 'both' | 'email' | 'sms' | 'none';
 export type ReminderDeliveryStatus =
   | 'scheduled'
   | 'sent'
@@ -71,6 +75,17 @@ export interface AppointmentRecord {
   client?: ClientRecord;
   serviceId: string;
   serviceName?: string;
+  appointmentTitle?: string;
+  appointmentSource?: AppointmentSource;
+  meetingMethod?: MeetingMethod;
+  createdByAdminId?: string | null;
+  updatedByAdminId?: string | null;
+  notificationPreference?: NotificationPreference;
+  smsConsent?: boolean;
+  smsConfirmationStatus?: DeliveryEmailStatus;
+  smsConfirmationError?: string;
+  smsReminderStatus?: ReminderDeliveryStatus;
+  smsReminderError?: string;
   appointmentDate: string; // YYYY-MM-DD
   startTime: string; // HH:mm
   endTime: string; // HH:mm
@@ -1027,6 +1042,45 @@ function normalizeReminderStatus(raw: unknown): ReminderDeliveryStatus {
   return 'pending';
 }
 
+function normalizeAppointmentSource(raw: unknown): AppointmentSource {
+  return String(raw || '').trim().toLowerCase() === 'admin_manual' ? 'admin_manual' : 'client_online';
+}
+
+function normalizeMeetingMethod(
+  raw: unknown,
+  legacyMeetingType: 'online' | 'physical'
+): MeetingMethod {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'google_meet' || v === 'phone_call' || v === 'physical') return v;
+  return legacyMeetingType === 'physical' ? 'physical' : 'google_meet';
+}
+
+function meetingMethodToLegacyType(method: MeetingMethod): 'online' | 'physical' {
+  return method === 'google_meet' ? 'online' : 'physical';
+}
+
+function normalizeNotificationPreference(raw: unknown): NotificationPreference {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'both' || v === 'email' || v === 'sms' || v === 'none') return v;
+  return 'both';
+}
+
+export function isDeliverableEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const trimmed = email.trim().toLowerCase();
+  if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return false;
+  return !trimmed.endsWith('.invalid');
+}
+
+function buildPlaceholderEmail(fullName: string, phone: string): string {
+  const slug = `${fullName} ${phone}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32) || 'client';
+  return `no-email+${slug}-${crypto.randomBytes(3).toString('hex')}@placeholder.invalid`;
+}
+
 function mapMysqlAppointment(row: Record<string, unknown>): AppointmentRecord {
   const client: ClientRecord | undefined = row.c_id
     ? {
@@ -1042,13 +1096,19 @@ function mapMysqlAppointment(row: Record<string, unknown>): AppointmentRecord {
       }
     : undefined;
 
-  const meetingType: 'online' | 'physical' = row.meeting_type === 'physical' ? 'physical' : 'online';
+  const legacyMeetingType: 'online' | 'physical' =
+    row.meeting_type === 'physical' ? 'physical' : 'online';
+  const meetingMethod = normalizeMeetingMethod(row.meeting_method, legacyMeetingType);
+  const meetingType = meetingMethodToLegacyType(meetingMethod);
   const rawMeetLink = row.google_meet_link
     ? String(row.google_meet_link)
     : row.meeting_link
     ? String(row.meeting_link)
     : undefined;
-  const safeMeetLink = isRealGoogleMeetLink(rawMeetLink) ? rawMeetLink!.trim() : undefined;
+  const safeMeetLink =
+    meetingMethod === 'google_meet' && isRealGoogleMeetLink(rawMeetLink)
+      ? rawMeetLink!.trim()
+      : undefined;
   const googleEventId = row.google_calendar_event_id
     ? String(row.google_calendar_event_id)
     : row.google_event_id
@@ -1068,6 +1128,19 @@ function mapMysqlAppointment(row: Record<string, unknown>): AppointmentRecord {
     client,
     serviceId: String(row.service_id),
     serviceName: row.s_name_en ? String(row.s_name_en) : undefined,
+    appointmentTitle: row.appointment_title ? String(row.appointment_title) : undefined,
+    appointmentSource: normalizeAppointmentSource(row.appointment_source),
+    meetingMethod,
+    createdByAdminId: row.created_by_admin_id ? String(row.created_by_admin_id) : null,
+    updatedByAdminId: row.updated_by_admin_id ? String(row.updated_by_admin_id) : null,
+    notificationPreference: normalizeNotificationPreference(row.notification_preference),
+    smsConsent: Boolean(row.sms_consent),
+    smsConfirmationStatus: normalizeEmailStatus(row.sms_confirmation_status),
+    smsConfirmationError: row.sms_confirmation_error
+      ? String(row.sms_confirmation_error)
+      : undefined,
+    smsReminderStatus: normalizeReminderStatus(row.sms_reminder_status),
+    smsReminderError: row.sms_reminder_error ? String(row.sms_reminder_error) : undefined,
     appointmentDate: toMysqlDate(row.appointment_date),
     startTime: normalizeTimeHHMM(row.start_time),
     endTime: normalizeTimeHHMM(row.end_time),
@@ -1140,14 +1213,26 @@ export async function getAllAppointments(): Promise<AppointmentRecord[]> {
   const clients = await getAllClients();
   return raw
     .map((app) => {
-      const meetingType: 'online' | 'physical' = app.meetingType === 'physical' ? 'physical' : 'online';
+      const legacyMeetingType: 'online' | 'physical' =
+        app.meetingType === 'physical' ? 'physical' : 'online';
+      const meetingMethod = normalizeMeetingMethod(app.meetingMethod, legacyMeetingType);
+      const meetingType = meetingMethodToLegacyType(meetingMethod);
       const candidateLink = app.googleMeetLink || app.meetingLink;
-      const safeMeetLink = isRealGoogleMeetLink(candidateLink) ? candidateLink!.trim() : undefined;
+      const safeMeetLink =
+        meetingMethod === 'google_meet' && isRealGoogleMeetLink(candidateLink)
+          ? candidateLink!.trim()
+          : undefined;
       const googleEventId = app.googleCalendarEventId || app.googleEventId;
       const timezone = app.appointmentTimezone || app.timezone || getConfiguredTimezone();
       return {
         ...app,
         status: normalizeStatus(app.status),
+        appointmentSource: normalizeAppointmentSource(app.appointmentSource),
+        meetingMethod,
+        notificationPreference: normalizeNotificationPreference(app.notificationPreference),
+        smsConsent: Boolean(app.smsConsent),
+        smsConfirmationStatus: normalizeEmailStatus(app.smsConfirmationStatus),
+        smsReminderStatus: normalizeReminderStatus(app.smsReminderStatus),
         timezone,
         appointmentTimezone: timezone,
         meetingType,
@@ -1938,49 +2023,286 @@ export class BookingConflictError extends Error {
   }
 }
 
+function buildAppointmentSmsBody(
+  app: AppointmentRecord,
+  serviceName: string,
+  kind: 'confirmation' | 'reminder'
+): string {
+  const title = app.appointmentTitle || serviceName;
+  const meetUrl = normalizeMeetingLink(app.googleMeetLink || app.meetingLink);
+  const method =
+    app.meetingMethod === 'phone_call'
+      ? 'Phone Call'
+      : app.meetingMethod === 'physical'
+      ? `In-person${app.meetingLocation ? ` (${app.meetingLocation})` : ''}`
+      : meetUrl
+      ? `Google Meet: ${meetUrl}`
+      : 'Google Meet (link to follow)';
+  const prefix =
+    kind === 'reminder' ? 'Reminder: Your appointment with Charles Websites' : 'Confirmed: Appointment with Charles Websites';
+  return `${prefix} (${app.referenceNumber}) - ${title} on ${app.appointmentDate} at ${app.startTime}-${app.endTime} EAT. ${method}.`;
+}
+
+async function deliverAndLogSms(params: {
+  appointmentId: string;
+  notificationType: string;
+  toPhone: string;
+  message: string;
+}): Promise<SmsSendResult> {
+  const res = await sendSmsMessage({
+    to: params.toPhone,
+    message: params.message,
+  });
+
+  await recordNotification({
+    appointmentId: params.appointmentId,
+    recipientEmail: params.toPhone || 'no-phone',
+    notificationType: params.notificationType,
+    status: res.sent ? 'sent' : 'failed',
+    errorMessage: res.error,
+  });
+
+  return res;
+}
+
+async function checkManualSlotConflict(params: {
+  appointmentDate: string;
+  startTime: string;
+  endTime: string;
+  ignoreAppointmentId?: string;
+  googleAccessToken?: string;
+}): Promise<void> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(params.appointmentDate)) {
+    throw new Error('Invalid appointment date format (expected YYYY-MM-DD).');
+  }
+  const startMins = parseMinutes(params.startTime);
+  const endMins = parseMinutes(params.endTime);
+  if (!Number.isFinite(startMins) || !Number.isFinite(endMins) || endMins <= startMins) {
+    throw new Error('Appointment end time must be after start time.');
+  }
+
+  const [blockedDates, blockedSlots, allApps, calendarBusy] = await Promise.all([
+    getBlockedDates(),
+    getBlockedTimeSlots(params.appointmentDate),
+    getAllAppointments(),
+    getCalendarBusySlots(params.appointmentDate, params.googleAccessToken),
+  ]);
+
+  if (blockedDates.includes(params.appointmentDate)) {
+    throw new BookingConflictError(
+      `Date ${params.appointmentDate} is blocked by an administrator.`
+    );
+  }
+
+  const overlapsBlockedSlot = blockedSlots.some(
+    (bs) => !(params.endTime <= bs.startTime || params.startTime >= bs.endTime)
+  );
+  if (overlapsBlockedSlot) {
+    throw new BookingConflictError(
+      `Time ${params.startTime}–${params.endTime} overlaps a blocked time slot.`
+    );
+  }
+
+  const conflictingApp = allApps.find(
+    (a) =>
+      a.id !== params.ignoreAppointmentId &&
+      a.appointmentDate === params.appointmentDate &&
+      a.status !== 'CANCELLED' &&
+      a.status !== 'REJECTED' &&
+      !(endMins <= parseMinutes(a.startTime) || startMins >= parseMinutes(a.endTime))
+  );
+  if (conflictingApp) {
+    throw new BookingConflictError(
+      `Scheduling conflict with ${conflictingApp.referenceNumber} (${conflictingApp.client?.fullName || 'Client'}, ${conflictingApp.startTime}–${conflictingApp.endTime} EAT).`
+    );
+  }
+
+  if (calendarBusy.length > 0) {
+    const overlapsGoogle = calendarBusy.some(
+      (b) => !(endMins <= b.startMinutes || startMins >= b.endMinutes)
+    );
+    if (overlapsGoogle) {
+      throw new BookingConflictError(
+        `Scheduling conflict: Google Calendar is busy during ${params.startTime}–${params.endTime} EAT on ${params.appointmentDate}.`
+      );
+    }
+  }
+}
+
+async function updateClientById(
+  clientId: string,
+  input: { fullName?: string; email?: string; phone?: string; company?: string }
+): Promise<ClientRecord | undefined> {
+  const cleanEmail = input.email?.trim().toLowerCase();
+  const pool = getMysqlPool();
+  if (pool) {
+    await ensureMysqlSchema();
+    const [rows] = await pool.execute('SELECT * FROM clients WHERE id = ? LIMIT 1', [clientId]);
+    const existing = Array.isArray(rows)
+      ? (rows[0] as Record<string, unknown> | undefined)
+      : undefined;
+    if (!existing) return undefined;
+
+    const nextName = input.fullName?.trim() || String(existing.full_name || 'Client');
+    const nextPhone = input.phone !== undefined ? input.phone.trim() : String(existing.phone || '');
+    const nextCompany =
+      input.company !== undefined
+        ? input.company.trim() || null
+        : existing.company
+        ? String(existing.company)
+        : null;
+    let nextEmail = String(existing.email || '');
+    if (cleanEmail && cleanEmail !== nextEmail.toLowerCase()) {
+      const [dup] = await pool.execute(
+        'SELECT id FROM clients WHERE LOWER(email) = ? AND id <> ? LIMIT 1',
+        [cleanEmail, clientId]
+      );
+      if (!Array.isArray(dup) || dup.length === 0) {
+        nextEmail = cleanEmail;
+      }
+    }
+
+    await pool.execute(
+      'UPDATE clients SET full_name = ?, email = ?, phone = ?, company = ? WHERE id = ?',
+      [nextName, nextEmail, nextPhone, nextCompany, clientId]
+    );
+    return {
+      id: clientId,
+      fullName: nextName,
+      email: nextEmail,
+      phone: nextPhone,
+      company: nextCompany || undefined,
+      notes: existing.notes ? String(existing.notes) : undefined,
+      createdAt: existing.created_at
+        ? new Date(String(existing.created_at)).toISOString()
+        : new Date().toISOString(),
+    };
+  }
+
+  const clients = await getAllClients();
+  const idx = clients.findIndex((c) => c.id === clientId);
+  if (idx < 0) return undefined;
+  const updated: ClientRecord = {
+    ...clients[idx],
+    fullName: input.fullName?.trim() || clients[idx].fullName,
+    email: cleanEmail !== undefined && cleanEmail ? cleanEmail : clients[idx].email,
+    phone: input.phone !== undefined ? input.phone.trim() : clients[idx].phone,
+    company:
+      input.company !== undefined ? input.company.trim() || undefined : clients[idx].company,
+    updatedAt: new Date().toISOString(),
+  };
+  clients[idx] = updated;
+  await writeJson(CLIENTS_FILE, clients);
+  return updated;
+}
+
 export async function createAppointment(data: {
   fullName: string;
   email: string;
   phone: string;
   company?: string;
   serviceId: string;
+  appointmentTitle?: string;
   appointmentDate: string;
   startTime: string;
+  endTime?: string;
+  durationMinutes?: number;
   meetingType: 'online' | 'physical';
+  meetingMethod?: MeetingMethod;
+  meetingLocation?: string;
   budgetRange?: string;
   projectDescription?: string;
   additionalNotes?: string;
+  adminNotes?: string;
   initialStatus?: AppointmentStatus;
+  appointmentSource?: AppointmentSource;
+  notificationPreference?: NotificationPreference;
+  smsConsent?: boolean;
+  syncToGoogleCalendar?: boolean;
   createdByAdminId?: string;
   googleAccessToken?: string;
 }): Promise<AppointmentRecord> {
   return withBookingLock(async () => {
     const settings = await getAppointmentSettings();
     const services = await getAllServices(true);
-    const service = services.find((s) => s.id === data.serviceId);
+    const service =
+      services.find((s) => s.id === data.serviceId) ||
+      (data.createdByAdminId ? services.find((s) => s.isActive) : undefined);
     if (!service || !service.isActive) {
       throw new Error('Selected consultation service is unavailable.');
     }
 
-    // Re-check real-time availability immediately before saving
-    const avail = await getAvailableSlotsForDate(data.appointmentDate, service.id);
-    if (avail.blocked) {
-      throw new BookingConflictError(avail.reason || 'Selected date is unavailable.');
+    const isAdminManual = Boolean(data.createdByAdminId) || data.appointmentSource === 'admin_manual';
+    const appointmentSource: AppointmentSource = isAdminManual ? 'admin_manual' : 'client_online';
+    const meetingMethod = normalizeMeetingMethod(data.meetingMethod, data.meetingType);
+    const legacyMeetingType = meetingMethodToLegacyType(meetingMethod);
+    const status: AppointmentStatus = data.initialStatus || 'PENDING';
+    const notificationPreference: NotificationPreference = normalizeNotificationPreference(
+      data.notificationPreference || (isAdminManual ? 'email' : 'both')
+    );
+    const smsConsent = Boolean(data.smsConsent);
+
+    const normalizedStart = normalizeTimeHHMM(data.startTime);
+    const requestedDuration =
+      data.durationMinutes && data.durationMinutes >= 15 && data.durationMinutes <= 480
+        ? Math.round(data.durationMinutes)
+        : service.durationMinutes || settings.slotDuration || 30;
+
+    let finalStartTime = normalizedStart;
+    let finalEndTime = data.endTime
+      ? normalizeTimeHHMM(data.endTime)
+      : formatMinutes(parseMinutes(normalizedStart) + requestedDuration);
+
+    // Check real-time availability / conflicts before saving
+    if (!isAdminManual) {
+      const avail = await getAvailableSlotsForDate(data.appointmentDate, service.id);
+      if (avail.blocked) {
+        throw new BookingConflictError(avail.reason || 'Selected date is unavailable.');
+      }
+
+      const matchingSlot = avail.slots.find((s) => s.startTime === normalizedStart);
+      if (!matchingSlot || !matchingSlot.available) {
+        throw new BookingConflictError(
+          matchingSlot?.reason || 'The selected time slot is no longer available. Please pick another slot.'
+        );
+      }
+      finalStartTime = matchingSlot.startTime;
+      finalEndTime = matchingSlot.endTime;
+    } else if (status !== 'CANCELLED') {
+      await checkManualSlotConflict({
+        appointmentDate: data.appointmentDate,
+        startTime: finalStartTime,
+        endTime: finalEndTime,
+        googleAccessToken: data.googleAccessToken,
+      });
     }
 
-    const matchingSlot = avail.slots.find((s) => s.startTime === data.startTime);
-    if (!matchingSlot || !matchingSlot.available) {
-      throw new BookingConflictError(
-        matchingSlot?.reason || 'The selected time slot is no longer available. Please pick another slot.'
-      );
-    }
+    const effectiveEmail = isDeliverableEmail(data.email)
+      ? data.email.trim().toLowerCase()
+      : buildPlaceholderEmail(data.fullName, data.phone || '');
 
     const client = await upsertClientRecord({
       fullName: data.fullName,
-      email: data.email,
-      phone: data.phone,
+      email: effectiveEmail,
+      phone: data.phone || '',
       company: data.company,
     });
+
+    // Guard against accidental duplicate submissions for the same client/date/startTime
+    const existingAll = await getAllAppointments();
+    const duplicate = existingAll.find(
+      (a) =>
+        a.clientId === client.id &&
+        a.appointmentDate === data.appointmentDate &&
+        a.startTime === finalStartTime &&
+        a.status !== 'CANCELLED' &&
+        a.status !== 'REJECTED'
+    );
+    if (duplicate) {
+      throw new BookingConflictError(
+        `Duplicate appointment detected: ${duplicate.referenceNumber} already exists for ${client.fullName} on ${data.appointmentDate} at ${finalStartTime} EAT.`
+      );
+    }
 
     const referenceNumber = `CW-${crypto.randomBytes(2).toString('hex').toUpperCase()}-${Date.now()
       .toString(36)
@@ -1988,32 +2310,39 @@ export async function createAppointment(data: {
       .toUpperCase()}`;
     const appointmentId = `app_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
     const now = new Date().toISOString();
-    const status = data.initialStatus || 'PENDING';
     const timezone = getConfiguredTimezone();
     const meetingLocation =
-      data.meetingType === 'physical' ? settings.physicalLocation : undefined;
+      meetingMethod === 'physical'
+        ? data.meetingLocation?.trim() || settings.physicalLocation
+        : undefined;
+    const appointmentTitle = data.appointmentTitle?.trim() || undefined;
 
     let googleMeetLink: string | undefined;
     let googleCalendarEventId: string | undefined;
     let googleMeetConferenceId: string | undefined;
     let googleMeetStatus: GoogleMeetStatus =
-      data.meetingType === 'online' ? 'pending' : 'not_applicable';
+      meetingMethod === 'google_meet' ? 'pending' : 'not_applicable';
     let googleMeetError: string | undefined;
 
-    // Automatically generate a unique Google Meet link via Google Calendar API for online bookings.
-    // Uses passed admin Bearer token if present, or server-side GOOGLE_REFRESH_TOKEN on Hostinger/production.
-    if (data.meetingType === 'online') {
+    const shouldSyncCalendar =
+      status !== 'CANCELLED' &&
+      (data.syncToGoogleCalendar !== false);
+
+    // Automatically create Google Calendar event (and Meet link ONLY when meetingMethod === 'google_meet').
+    if (shouldSyncCalendar && meetingMethod === 'google_meet') {
       const calRes = await createAppointmentCalendarEvent(
         {
           referenceNumber,
+          appointmentTitle,
           serviceName: service.name,
           clientName: client.fullName,
-          clientEmail: client.email,
+          clientEmail: isDeliverableEmail(client.email) ? client.email : undefined,
           clientPhone: client.phone,
           appointmentDate: data.appointmentDate,
-          startTime: matchingSlot.startTime,
-          endTime: matchingSlot.endTime,
+          startTime: finalStartTime,
+          endTime: finalEndTime,
           meetingType: 'online',
+          meetingMethod: 'google_meet',
           projectDescription: data.projectDescription,
         },
         data.googleAccessToken
@@ -2028,19 +2357,24 @@ export async function createAppointment(data: {
         googleMeetStatus = 'failed';
         googleMeetError = calRes.error || 'Google Meet link could not be generated.';
       }
-    } else if (data.googleAccessToken || (await isServerGoogleCalendarReady())) {
-      // Optional Calendar event sync for physical appointments without creating a Meet link
+    } else if (
+      shouldSyncCalendar &&
+      (data.googleAccessToken || (await isServerGoogleCalendarReady()))
+    ) {
+      // Calendar event sync for phone call or physical meeting — NEVER generate a Google Meet link
       const calRes = await createAppointmentCalendarEvent(
         {
           referenceNumber,
+          appointmentTitle,
           serviceName: service.name,
           clientName: client.fullName,
-          clientEmail: client.email,
+          clientEmail: isDeliverableEmail(client.email) ? client.email : undefined,
           clientPhone: client.phone,
           appointmentDate: data.appointmentDate,
-          startTime: matchingSlot.startTime,
-          endTime: matchingSlot.endTime,
+          startTime: finalStartTime,
+          endTime: finalEndTime,
           meetingType: 'physical',
+          meetingMethod,
           meetingLocation,
           projectDescription: data.projectDescription,
         },
@@ -2049,7 +2383,10 @@ export async function createAppointment(data: {
       if (calRes.googleEventId) googleCalendarEventId = calRes.googleEventId;
     }
 
-    const reminderPlan = computeReminderSchedule(data.appointmentDate, matchingSlot.startTime);
+    const reminderPlan =
+      status === 'CANCELLED'
+        ? { scheduledAt: null, status: 'cancelled' as ReminderDeliveryStatus }
+        : computeReminderSchedule(data.appointmentDate, finalStartTime);
 
     const record: AppointmentRecord = {
       id: appointmentId,
@@ -2058,12 +2395,26 @@ export async function createAppointment(data: {
       client,
       serviceId: service.id,
       serviceName: service.name,
+      appointmentTitle,
+      appointmentSource,
+      meetingMethod,
+      createdByAdminId: data.createdByAdminId || null,
+      updatedByAdminId: data.createdByAdminId || null,
+      notificationPreference,
+      smsConsent,
+      smsConfirmationStatus: 'pending',
+      smsReminderStatus:
+        status === 'CANCELLED'
+          ? 'cancelled'
+          : (notificationPreference === 'sms' || notificationPreference === 'both') && smsConsent
+          ? reminderPlan.status
+          : 'skipped',
       appointmentDate: data.appointmentDate,
-      startTime: matchingSlot.startTime,
-      endTime: matchingSlot.endTime,
+      startTime: finalStartTime,
+      endTime: finalEndTime,
       timezone,
       appointmentTimezone: timezone,
-      meetingType: data.meetingType,
+      meetingType: legacyMeetingType,
       meetingLink: googleMeetLink,
       googleMeetLink,
       meetingLocation,
@@ -2075,7 +2426,10 @@ export async function createAppointment(data: {
       adminConfirmationEmailStatus: 'pending',
       clientConfirmationEmailStatus: 'pending',
       adminReminderStatus: reminderPlan.status,
-      clientReminderStatus: reminderPlan.status,
+      clientReminderStatus:
+        notificationPreference === 'email' || notificationPreference === 'both'
+          ? reminderPlan.status
+          : 'skipped',
       adminReminderSentAt: null,
       clientReminderSentAt: null,
       reminderScheduledAt: reminderPlan.scheduledAt,
@@ -2083,6 +2437,7 @@ export async function createAppointment(data: {
       budgetRange: data.budgetRange?.trim() || undefined,
       projectDescription: data.projectDescription?.trim() || undefined,
       additionalNotes: data.additionalNotes?.trim() || undefined,
+      adminNotes: data.adminNotes?.trim() || undefined,
       approvedBy: status === 'APPROVED' ? data.createdByAdminId || null : null,
       approvedAt: status === 'APPROVED' ? now : null,
       createdAt: now,
@@ -2090,7 +2445,7 @@ export async function createAppointment(data: {
       appointmentUpdatedAt: now,
     };
 
-    // Persist appointment before dispatching emails so no booking is ever lost if email fails
+    // Persist appointment before dispatching notifications so no booking is ever lost
     const pool = getMysqlPool();
     if (pool) {
       await ensureMysqlSchema();
@@ -2101,8 +2456,11 @@ export async function createAppointment(data: {
            google_meet_link, google_calendar_event_id, google_meet_conference_id, google_meet_status, google_meet_error,
            admin_confirmation_email_status, client_confirmation_email_status,
            admin_reminder_status, client_reminder_status, reminder_scheduled_at, appointment_updated_at,
-           status, budget_range, project_description, additional_notes, approved_by, approved_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           status, budget_range, project_description, additional_notes, admin_notes, approved_by, approved_at,
+           appointment_title, appointment_source, meeting_method, created_by_admin_id, updated_by_admin_id,
+           notification_preference, sms_consent, sms_confirmation_status, sms_confirmation_error,
+           sms_reminder_status, sms_reminder_error
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           record.id,
           record.referenceNumber,
@@ -2132,8 +2490,20 @@ export async function createAppointment(data: {
           record.budgetRange || null,
           record.projectDescription || null,
           record.additionalNotes || null,
+          record.adminNotes || null,
           record.approvedBy || null,
           record.approvedAt ? toMysqlDatetime(record.approvedAt) : null,
+          record.appointmentTitle || null,
+          record.appointmentSource || 'client_online',
+          record.meetingMethod || 'google_meet',
+          record.createdByAdminId || null,
+          record.updatedByAdminId || null,
+          record.notificationPreference || 'both',
+          record.smsConsent ? 1 : 0,
+          record.smsConfirmationStatus || 'pending',
+          record.smsConfirmationError || null,
+          record.smsReminderStatus || 'pending',
+          record.smsReminderError || null,
         ]
       );
     } else {
@@ -2146,37 +2516,79 @@ export async function createAppointment(data: {
       await logAdminActivity(
         data.createdByAdminId,
         'APPOINTMENT_CREATED',
-        `Manually created appointment ${record.referenceNumber} for ${client.fullName} (${record.appointmentDate} ${record.startTime}).`
+        `Manually created appointment ${record.referenceNumber}${appointmentTitle ? ` ("${appointmentTitle}")` : ''} for ${client.fullName} (${record.appointmentDate} ${record.startTime}–${record.endTime} EAT, ${meetingMethod}).`
       );
     }
 
-    // Dispatch automated Admin & Client confirmation emails with the identical Google Meet link
+    // Dispatch notifications according to preference & client consent
+    const wantsClientEmail =
+      notificationPreference === 'email' || notificationPreference === 'both';
+    const wantsClientSms =
+      notificationPreference === 'sms' || notificationPreference === 'both';
+    const canEmailClient = wantsClientEmail && isDeliverableEmail(client.email);
+
     const adminEmail = getAdminNotificationEmail();
     const adminEmailContent = renderAdminBookingEmail(record, service.name, settings);
     const clientEmailContent = renderClientBookingEmail(record, service.name, settings);
 
+    const adminEmailPromise = deliverAndLogEmail({
+      appointmentId: record.id,
+      notificationType: 'BOOKING_ADMIN_ALERT',
+      to: adminEmail,
+      replyTo: isDeliverableEmail(client.email) ? client.email : undefined,
+      subject: adminEmailContent.subject,
+      html: adminEmailContent.html,
+    });
+
+    const clientEmailPromise = canEmailClient
+      ? deliverAndLogEmail({
+          appointmentId: record.id,
+          notificationType: 'BOOKING_CONFIRMED_CLIENT',
+          to: client.email,
+          subject: clientEmailContent.subject,
+          html: clientEmailContent.html,
+        })
+      : Promise.resolve(null);
+
     const [adminEmailRes, clientEmailRes] = await Promise.all([
-      deliverAndLogEmail({
-        appointmentId: record.id,
-        notificationType: 'BOOKING_ADMIN_ALERT',
-        to: adminEmail,
-        replyTo: client.email,
-        subject: adminEmailContent.subject,
-        html: adminEmailContent.html,
-      }),
-      deliverAndLogEmail({
-        appointmentId: record.id,
-        notificationType: 'BOOKING_CONFIRMED_CLIENT',
-        to: client.email,
-        subject: clientEmailContent.subject,
-        html: clientEmailContent.html,
-      }),
+      adminEmailPromise,
+      clientEmailPromise,
     ]);
 
     record.adminConfirmationEmailStatus = adminEmailRes.sent ? 'sent' : 'failed';
     record.adminConfirmationEmailError = adminEmailRes.sent ? undefined : adminEmailRes.error;
-    record.clientConfirmationEmailStatus = clientEmailRes.sent ? 'sent' : 'failed';
-    record.clientConfirmationEmailError = clientEmailRes.sent ? undefined : clientEmailRes.error;
+    if (clientEmailRes) {
+      record.clientConfirmationEmailStatus = clientEmailRes.sent ? 'sent' : 'failed';
+      record.clientConfirmationEmailError = clientEmailRes.sent ? undefined : clientEmailRes.error;
+    } else {
+      record.clientConfirmationEmailStatus = 'skipped';
+      record.clientConfirmationEmailError = !wantsClientEmail
+        ? 'Client email disabled by notification preference.'
+        : 'No deliverable client email address provided.';
+    }
+
+    if (wantsClientSms && status !== 'CANCELLED') {
+      if (!smsConsent) {
+        record.smsConfirmationStatus = 'skipped';
+        record.smsConfirmationError = 'Client SMS consent not provided.';
+      } else if (!client.phone?.trim()) {
+        record.smsConfirmationStatus = 'skipped';
+        record.smsConfirmationError = 'No client phone number provided.';
+      } else {
+        const smsRes = await deliverAndLogSms({
+          appointmentId: record.id,
+          notificationType: 'BOOKING_CONFIRMED_SMS',
+          toPhone: client.phone,
+          message: buildAppointmentSmsBody(record, service.name, 'confirmation'),
+        });
+        record.smsConfirmationStatus = smsRes.sent ? 'sent' : 'failed';
+        record.smsConfirmationError = smsRes.sent ? undefined : smsRes.error;
+      }
+    } else {
+      record.smsConfirmationStatus = 'skipped';
+      record.smsConfirmationError = undefined;
+    }
+
     record.updatedAt = new Date().toISOString();
     record.appointmentUpdatedAt = record.updatedAt;
 
@@ -2187,7 +2599,12 @@ export async function createAppointment(data: {
 }
 
 async function persistSingleAppointmentUpdate(app: AppointmentRecord): Promise<void> {
-  const safeMeetLink = normalizeMeetingLink(app.googleMeetLink || app.meetingLink);
+  const meetingMethod = normalizeMeetingMethod(app.meetingMethod, app.meetingType);
+  const legacyMeetingType = meetingMethodToLegacyType(meetingMethod);
+  const safeMeetLink =
+    meetingMethod === 'google_meet'
+      ? normalizeMeetingLink(app.googleMeetLink || app.meetingLink)
+      : undefined;
   const googleEventId = app.googleCalendarEventId || app.googleEventId || null;
   const nowIso = app.updatedAt || new Date().toISOString();
   const timezone = app.appointmentTimezone || app.timezone || getConfiguredTimezone();
@@ -2197,7 +2614,7 @@ async function persistSingleAppointmentUpdate(app: AppointmentRecord): Promise<v
     await ensureMysqlSchema();
     await pool.execute(
       `UPDATE appointments SET
-         appointment_date = ?, start_time = ?, end_time = ?,
+         service_id = ?, appointment_date = ?, start_time = ?, end_time = ?,
          timezone = ?, appointment_timezone = ?,
          meeting_type = ?, meeting_link = ?, meeting_location = ?, google_event_id = ?,
          google_meet_link = ?, google_calendar_event_id = ?, google_meet_conference_id = ?,
@@ -2208,23 +2625,31 @@ async function persistSingleAppointmentUpdate(app: AppointmentRecord): Promise<v
          admin_reminder_error = ?, client_reminder_error = ?,
          admin_reminder_sent_at = ?, client_reminder_sent_at = ?,
          reminder_scheduled_at = ?, appointment_updated_at = ?,
-         status = ?, admin_notes = ?, rejection_reason = ?,
-         approved_by = ?, rejected_by = ?, approved_at = ?, rejected_at = ?
+         status = ?, project_description = ?, admin_notes = ?, rejection_reason = ?,
+         approved_by = ?, rejected_by = ?, approved_at = ?, rejected_at = ?,
+         appointment_title = ?, appointment_source = ?, meeting_method = ?,
+         created_by_admin_id = ?, updated_by_admin_id = ?,
+         notification_preference = ?, sms_consent = ?,
+         sms_confirmation_status = ?, sms_confirmation_error = ?,
+         sms_reminder_status = ?, sms_reminder_error = ?
        WHERE id = ?`,
       [
+        app.serviceId,
         app.appointmentDate,
         app.startTime,
         app.endTime,
         timezone,
         timezone,
-        app.meetingType,
+        legacyMeetingType,
         safeMeetLink || null,
         app.meetingLocation || null,
         googleEventId,
         safeMeetLink || null,
         googleEventId,
         app.googleMeetConferenceId || null,
-        app.googleMeetStatus || normalizeMeetStatus(app.googleMeetStatus, app.meetingType, safeMeetLink),
+        meetingMethod === 'google_meet'
+          ? app.googleMeetStatus || normalizeMeetStatus(app.googleMeetStatus, legacyMeetingType, safeMeetLink)
+          : 'not_applicable',
         app.googleMeetError || null,
         app.adminConfirmationEmailStatus || 'pending',
         app.clientConfirmationEmailStatus || 'pending',
@@ -2239,12 +2664,24 @@ async function persistSingleAppointmentUpdate(app: AppointmentRecord): Promise<v
         app.reminderScheduledAt ? toMysqlDatetime(app.reminderScheduledAt) : null,
         toMysqlDatetime(nowIso),
         normalizeStatus(app.status),
+        app.projectDescription || null,
         app.adminNotes || null,
         app.rejectionReason || null,
         app.approvedBy || null,
         app.rejectedBy || null,
         app.approvedAt ? toMysqlDatetime(app.approvedAt) : null,
         app.rejectedAt ? toMysqlDatetime(app.rejectedAt) : null,
+        app.appointmentTitle || null,
+        normalizeAppointmentSource(app.appointmentSource),
+        meetingMethod,
+        app.createdByAdminId || null,
+        app.updatedByAdminId || null,
+        normalizeNotificationPreference(app.notificationPreference),
+        app.smsConsent ? 1 : 0,
+        app.smsConfirmationStatus || 'pending',
+        app.smsConfirmationError || null,
+        app.smsReminderStatus || 'pending',
+        app.smsReminderError || null,
         app.id,
       ]
     );
@@ -2255,10 +2692,16 @@ async function persistSingleAppointmentUpdate(app: AppointmentRecord): Promise<v
   const idx = raw.findIndex((a) => a.id === app.id);
   const synced: AppointmentRecord = {
     ...app,
+    meetingMethod,
+    meetingType: legacyMeetingType,
     timezone,
     appointmentTimezone: timezone,
     meetingLink: safeMeetLink,
     googleMeetLink: safeMeetLink,
+    googleMeetStatus:
+      meetingMethod === 'google_meet'
+        ? app.googleMeetStatus || normalizeMeetStatus(app.googleMeetStatus, legacyMeetingType, safeMeetLink)
+        : 'not_applicable',
     googleEventId: googleEventId || undefined,
     googleCalendarEventId: googleEventId || undefined,
     updatedAt: nowIso,
@@ -2740,22 +3183,46 @@ export async function cancelAppointment(
   const app = await getAppointmentById(id);
   if (!app) throw new Error('Appointment not found.');
 
+  const services = await getAllServices(true);
+  const serviceName =
+    services.find((s) => s.id === app.serviceId)?.name || app.serviceName || app.serviceId;
   const eventId = app.googleCalendarEventId || app.googleEventId;
+  let calendarUpdated = false;
   if (eventId) {
-    await deleteAppointmentCalendarEvent(eventId, googleAccessToken).catch(() => {});
+    const patchRes = await updateAppointmentCalendarEvent(
+      {
+        googleEventId: eventId,
+        appointmentDate: app.appointmentDate,
+        startTime: app.startTime,
+        endTime: app.endTime,
+        appointmentTitle: app.appointmentTitle,
+        serviceName,
+        clientName: app.client?.fullName || 'Client',
+        clientEmail: app.client?.email,
+        clientPhone: app.client?.phone,
+        referenceNumber: app.referenceNumber,
+        meetingType: app.meetingType,
+        meetingMethod: app.meetingMethod,
+        meetingLocation: app.meetingLocation,
+        projectDescription: app.projectDescription,
+        status: 'cancelled',
+        cancellationReason: reason?.trim(),
+        needsMeetLink: false,
+      },
+      googleAccessToken
+    ).catch(() => ({ ok: false }));
+    calendarUpdated = Boolean(patchRes.ok);
   }
   await clearReminderNotificationLogs(app.id);
 
-  const services = await getAllServices(true);
-  const serviceName = services.find((s) => s.id === app.serviceId)?.name || app.serviceName || app.serviceId;
   const now = new Date().toISOString();
   const updated: AppointmentRecord = {
     ...app,
     status: 'CANCELLED',
-    googleEventId: undefined,
-    googleCalendarEventId: undefined,
+    updatedByAdminId: adminId,
     adminReminderStatus: 'cancelled',
     clientReminderStatus: 'cancelled',
+    smsReminderStatus: 'cancelled',
     reminderScheduledAt: null,
     rejectionReason: reason?.trim() || app.rejectionReason,
     updatedAt: now,
@@ -2765,10 +3232,12 @@ export async function cancelAppointment(
   await logAdminActivity(
     adminId,
     'APPOINTMENT_CANCELLED',
-    `Cancelled appointment ${updated.referenceNumber}. Linked Calendar event removed (if available) and pending reminders stopped.`
+    `Cancelled appointment ${updated.referenceNumber}. Google Calendar event ${
+      eventId ? (calendarUpdated ? 'updated as cancelled' : 'update attempted') : 'not linked'
+    }; pending reminders cancelled.`
   );
 
-  if (updated.client?.email) {
+  if (updated.client?.email && isDeliverableEmail(updated.client.email)) {
     await deliverAndLogEmail({
       appointmentId: updated.id,
       notificationType: 'APPOINTMENT_CANCELLED_CLIENT',
@@ -2781,7 +3250,7 @@ export async function cancelAppointment(
         badgeColor: '#52525B',
         bodyHtml: `
           <p style="margin:0 0 12px 0;font-size:14px;">Dear <strong>${escapeEmailHtml(updated.client.fullName)}</strong>,</p>
-          <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;">This is to confirm that your consultation (${updated.referenceNumber}) for <strong>${escapeEmailHtml(serviceName)}</strong> on ${updated.appointmentDate} at ${updated.startTime} EAT has been cancelled.</p>
+          <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;">This is to confirm that your consultation (${updated.referenceNumber}) for <strong>${escapeEmailHtml(updated.appointmentTitle || serviceName)}</strong> on ${updated.appointmentDate} at ${updated.startTime} EAT has been cancelled.</p>
           ${reason ? `<p style="font-size:13px;"><strong>Reason:</strong> ${escapeEmailHtml(reason)}</p>` : ''}
         `,
       }),
@@ -2789,6 +3258,377 @@ export async function cancelAppointment(
   }
 
   return updated;
+}
+
+export async function editAppointment(
+  id: string,
+  adminId: string,
+  input: {
+    fullName?: string;
+    email?: string;
+    phone?: string;
+    company?: string;
+    serviceId?: string;
+    appointmentTitle?: string;
+    appointmentDate?: string;
+    startTime?: string;
+    endTime?: string;
+    durationMinutes?: number;
+    meetingMethod?: MeetingMethod;
+    meetingLocation?: string;
+    projectDescription?: string;
+    adminNotes?: string;
+    status?: AppointmentStatus;
+    notificationPreference?: NotificationPreference;
+    smsConsent?: boolean;
+    googleAccessToken?: string;
+  }
+): Promise<AppointmentRecord> {
+  return withBookingLock(async () => {
+    const app = await getAppointmentById(id);
+    if (!app) throw new Error('Appointment not found.');
+
+    const settings = await getAppointmentSettings();
+    const services = await getAllServices(true);
+    const nextServiceId = input.serviceId?.trim() || app.serviceId;
+    const service = services.find((s) => s.id === nextServiceId);
+    if (!service) {
+      throw new Error('Selected consultation service is unavailable.');
+    }
+
+    const nextDate = input.appointmentDate?.trim() || app.appointmentDate;
+    const nextStartTime = input.startTime ? normalizeTimeHHMM(input.startTime) : app.startTime;
+    let nextEndTime = input.endTime ? normalizeTimeHHMM(input.endTime) : app.endTime;
+    if (!input.endTime && (input.startTime || input.durationMinutes)) {
+      const dur =
+        input.durationMinutes && input.durationMinutes >= 15 && input.durationMinutes <= 480
+          ? Math.round(input.durationMinutes)
+          : calcAppointmentDurationMinutes(app.startTime, app.endTime) || service.durationMinutes || 30;
+      nextEndTime = formatMinutes(parseMinutes(nextStartTime) + dur);
+    }
+
+    const nextStatus = input.status ? normalizeStatus(input.status) : app.status;
+    const nextMethod = input.meetingMethod
+      ? normalizeMeetingMethod(input.meetingMethod, app.meetingType)
+      : normalizeMeetingMethod(app.meetingMethod, app.meetingType);
+    const nextLegacyType = meetingMethodToLegacyType(nextMethod);
+    const nextTitle =
+      input.appointmentTitle !== undefined
+        ? input.appointmentTitle.trim() || undefined
+        : app.appointmentTitle;
+    const nextDescription =
+      input.projectDescription !== undefined
+        ? input.projectDescription.trim() || undefined
+        : app.projectDescription;
+    const nextNotes = input.adminNotes !== undefined ? input.adminNotes : app.adminNotes;
+    const nextLocation =
+      nextMethod === 'physical'
+        ? input.meetingLocation !== undefined
+          ? input.meetingLocation.trim() || settings.physicalLocation
+          : app.meetingLocation || settings.physicalLocation
+        : undefined;
+    const nextPref = input.notificationPreference
+      ? normalizeNotificationPreference(input.notificationPreference)
+      : normalizeNotificationPreference(app.notificationPreference);
+    const nextSmsConsent = input.smsConsent !== undefined ? Boolean(input.smsConsent) : Boolean(app.smsConsent);
+
+    const scheduleChanged =
+      nextDate !== app.appointmentDate ||
+      nextStartTime !== app.startTime ||
+      nextEndTime !== app.endTime;
+
+    if (scheduleChanged && nextStatus !== 'CANCELLED' && nextStatus !== 'REJECTED') {
+      await checkManualSlotConflict({
+        appointmentDate: nextDate,
+        startTime: nextStartTime,
+        endTime: nextEndTime,
+        ignoreAppointmentId: app.id,
+        googleAccessToken: input.googleAccessToken,
+      });
+    }
+
+    const updatedClient = await updateClientById(app.clientId, {
+      fullName: input.fullName,
+      email: input.email,
+      phone: input.phone,
+      company: input.company,
+    });
+    const client = updatedClient || app.client;
+
+    // Update existing Google Calendar event in-place (never duplicate!)
+    let googleCalendarEventId = app.googleCalendarEventId || app.googleEventId;
+    let googleMeetLink =
+      nextMethod === 'google_meet'
+        ? normalizeMeetingLink(app.googleMeetLink || app.meetingLink)
+        : undefined;
+    let googleMeetConferenceId = nextMethod === 'google_meet' ? app.googleMeetConferenceId : undefined;
+    let googleMeetStatus: GoogleMeetStatus =
+      nextMethod === 'google_meet'
+        ? googleMeetLink
+          ? 'generated'
+          : app.googleMeetStatus || 'pending'
+        : 'not_applicable';
+    let googleMeetError =
+      nextMethod === 'google_meet' && !googleMeetLink ? app.googleMeetError : undefined;
+
+    if (googleCalendarEventId && client) {
+      const calPatch = await updateAppointmentCalendarEvent(
+        {
+          googleEventId: googleCalendarEventId,
+          appointmentDate: nextDate,
+          startTime: nextStartTime,
+          endTime: nextEndTime,
+          appointmentTitle: nextTitle,
+          serviceName: service.name,
+          clientName: client.fullName,
+          clientEmail: isDeliverableEmail(client.email) ? client.email : undefined,
+          clientPhone: client.phone,
+          referenceNumber: app.referenceNumber,
+          meetingType: nextLegacyType,
+          meetingMethod: nextMethod,
+          meetingLocation: nextLocation,
+          projectDescription: nextDescription,
+          status: nextStatus === 'CANCELLED' ? 'cancelled' : nextStatus === 'PENDING' ? 'tentative' : 'confirmed',
+          needsMeetLink: nextMethod === 'google_meet' && !googleMeetLink && nextStatus !== 'CANCELLED',
+        },
+        input.googleAccessToken
+      );
+      if (nextMethod === 'google_meet') {
+        if (calPatch.conferenceId) googleMeetConferenceId = calPatch.conferenceId;
+        if (calPatch.meetLink && isRealGoogleMeetLink(calPatch.meetLink)) {
+          googleMeetLink = calPatch.meetLink.trim();
+          googleMeetStatus = 'generated';
+          googleMeetError = undefined;
+        } else if (!calPatch.ok && !googleMeetLink) {
+          googleMeetStatus = 'failed';
+          googleMeetError = calPatch.error || googleMeetError;
+        }
+      }
+    } else if (
+      nextStatus !== 'CANCELLED' &&
+      client &&
+      (nextMethod === 'google_meet' ||
+        input.googleAccessToken ||
+        (await isServerGoogleCalendarReady()))
+    ) {
+      const calRes = await createAppointmentCalendarEvent(
+        {
+          referenceNumber: app.referenceNumber,
+          appointmentTitle: nextTitle,
+          serviceName: service.name,
+          clientName: client.fullName,
+          clientEmail: isDeliverableEmail(client.email) ? client.email : undefined,
+          clientPhone: client.phone,
+          appointmentDate: nextDate,
+          startTime: nextStartTime,
+          endTime: nextEndTime,
+          meetingType: nextLegacyType,
+          meetingMethod: nextMethod,
+          meetingLocation: nextLocation,
+          projectDescription: nextDescription,
+        },
+        input.googleAccessToken
+      );
+      if (calRes.googleEventId) googleCalendarEventId = calRes.googleEventId;
+      if (nextMethod === 'google_meet') {
+        if (calRes.conferenceId) googleMeetConferenceId = calRes.conferenceId;
+        if (calRes.meetLink && isRealGoogleMeetLink(calRes.meetLink)) {
+          googleMeetLink = calRes.meetLink.trim();
+          googleMeetStatus = 'generated';
+          googleMeetError = undefined;
+        } else {
+          googleMeetStatus = 'failed';
+          googleMeetError = calRes.error || 'Google Meet link generation failed.';
+        }
+      }
+    }
+
+    // Recalculate or cancel reminders cleanly
+    let reminderScheduledAt = app.reminderScheduledAt;
+    let adminReminderStatus = app.adminReminderStatus;
+    let clientReminderStatus = app.clientReminderStatus;
+    let smsReminderStatus = app.smsReminderStatus;
+    if (nextStatus === 'CANCELLED' || nextStatus === 'REJECTED') {
+      await clearReminderNotificationLogs(app.id);
+      reminderScheduledAt = null;
+      adminReminderStatus = 'cancelled';
+      clientReminderStatus = 'cancelled';
+      smsReminderStatus = 'cancelled';
+    } else if (scheduleChanged) {
+      const plan = computeReminderSchedule(nextDate, nextStartTime);
+      await clearReminderNotificationLogs(app.id);
+      reminderScheduledAt = plan.scheduledAt;
+      adminReminderStatus = plan.status;
+      clientReminderStatus =
+        nextPref === 'email' || nextPref === 'both' ? plan.status : 'skipped';
+      smsReminderStatus =
+        (nextPref === 'sms' || nextPref === 'both') && nextSmsConsent ? plan.status : 'skipped';
+    }
+
+    const now = new Date().toISOString();
+    const updated: AppointmentRecord = {
+      ...app,
+      client,
+      serviceId: service.id,
+      serviceName: service.name,
+      appointmentTitle: nextTitle,
+      appointmentDate: nextDate,
+      startTime: nextStartTime,
+      endTime: nextEndTime,
+      meetingType: nextLegacyType,
+      meetingMethod: nextMethod,
+      meetingLocation: nextLocation,
+      meetingLink: googleMeetLink,
+      googleMeetLink,
+      googleEventId: googleCalendarEventId,
+      googleCalendarEventId,
+      googleMeetConferenceId,
+      googleMeetStatus,
+      googleMeetError,
+      projectDescription: nextDescription,
+      adminNotes: nextNotes,
+      status: nextStatus,
+      notificationPreference: nextPref,
+      smsConsent: nextSmsConsent,
+      reminderScheduledAt,
+      adminReminderStatus,
+      clientReminderStatus,
+      smsReminderStatus,
+      approvedBy: nextStatus === 'APPROVED' ? app.approvedBy || adminId : app.approvedBy,
+      approvedAt: nextStatus === 'APPROVED' ? app.approvedAt || now : app.approvedAt,
+      updatedByAdminId: adminId,
+      updatedAt: now,
+      appointmentUpdatedAt: now,
+    };
+
+    await persistSingleAppointmentUpdate(updated);
+    await logAdminActivity(
+      adminId,
+      'APPOINTMENT_EDITED',
+      `Edited appointment ${updated.referenceNumber} (${updated.appointmentDate} ${updated.startTime}–${updated.endTime} EAT, ${nextMethod}, status ${nextStatus}).`
+    );
+
+    return updated;
+  });
+}
+
+export async function sendManualAppointmentNotification(
+  id: string,
+  adminId: string,
+  options: {
+    kind: 'confirmation' | 'reminder';
+    channel: 'email' | 'sms' | 'both';
+  }
+): Promise<{
+  appointment: AppointmentRecord;
+  results: {
+    email?: { sent: boolean; skipped?: boolean; error?: string };
+    sms?: { sent: boolean; skipped?: boolean; configured?: boolean; error?: string };
+  };
+}> {
+  return withBookingLock(async () => {
+    const app = await getAppointmentById(id);
+    if (!app || !app.client) throw new Error('Appointment not found.');
+    if (options.kind === 'reminder' && (app.status === 'CANCELLED' || app.status === 'REJECTED')) {
+      throw new Error(`Cannot send reminders for ${app.status} appointments.`);
+    }
+
+    const settings = await getAppointmentSettings();
+    const services = await getAllServices(true);
+    const serviceName =
+      services.find((s) => s.id === app.serviceId)?.name || app.serviceName || app.serviceId;
+    const now = new Date().toISOString();
+    const results: {
+      email?: { sent: boolean; skipped?: boolean; error?: string };
+      sms?: { sent: boolean; skipped?: boolean; configured?: boolean; error?: string };
+    } = {};
+
+    if (options.channel === 'email' || options.channel === 'both') {
+      if (!isDeliverableEmail(app.client.email)) {
+        results.email = {
+          sent: false,
+          skipped: true,
+          error: 'No deliverable client email address on file.',
+        };
+      } else {
+        const content =
+          options.kind === 'confirmation'
+            ? renderClientBookingEmail(app, serviceName, settings)
+            : renderClientReminderEmail(app, serviceName, settings);
+        const typeKey =
+          options.kind === 'confirmation'
+            ? `MANUAL_CONFIRMATION_${Date.now()}`
+            : `MANUAL_REMINDER_${Date.now()}`;
+        const emailRes = await deliverAndLogEmail({
+          appointmentId: app.id,
+          notificationType: typeKey,
+          to: app.client.email,
+          subject: content.subject,
+          html: content.html,
+        });
+        results.email = { sent: emailRes.sent, error: emailRes.error };
+        if (options.kind === 'confirmation') {
+          app.clientConfirmationEmailStatus = emailRes.sent ? 'sent' : 'failed';
+          app.clientConfirmationEmailError = emailRes.sent ? undefined : emailRes.error;
+        } else {
+          app.clientReminderStatus = emailRes.sent ? 'sent' : 'failed';
+          app.clientReminderError = emailRes.sent ? undefined : emailRes.error;
+          if (emailRes.sent) app.clientReminderSentAt = now;
+        }
+      }
+    }
+
+    if (options.channel === 'sms' || options.channel === 'both') {
+      if (!app.smsConsent) {
+        results.sms = {
+          sent: false,
+          skipped: true,
+          error: 'Client has not granted SMS notification consent. Enable SMS consent in Edit first.',
+        };
+      } else if (!app.client.phone?.trim()) {
+        results.sms = {
+          sent: false,
+          skipped: true,
+          error: 'No client phone number on file.',
+        };
+      } else {
+        const smsRes = await deliverAndLogSms({
+          appointmentId: app.id,
+          notificationType:
+            options.kind === 'confirmation'
+              ? `MANUAL_SMS_CONFIRMATION_${Date.now()}`
+              : `MANUAL_SMS_REMINDER_${Date.now()}`,
+          toPhone: app.client.phone,
+          message: buildAppointmentSmsBody(app, serviceName, options.kind),
+        });
+        results.sms = {
+          sent: smsRes.sent,
+          configured: smsRes.configured,
+          error: smsRes.error,
+        };
+        if (options.kind === 'confirmation') {
+          app.smsConfirmationStatus = smsRes.sent ? 'sent' : 'failed';
+          app.smsConfirmationError = smsRes.sent ? undefined : smsRes.error;
+        } else {
+          app.smsReminderStatus = smsRes.sent ? 'sent' : 'failed';
+          app.smsReminderError = smsRes.sent ? undefined : smsRes.error;
+        }
+      }
+    }
+
+    app.updatedByAdminId = adminId;
+    app.updatedAt = now;
+    app.appointmentUpdatedAt = now;
+    await persistSingleAppointmentUpdate(app);
+
+    await logAdminActivity(
+      adminId,
+      options.kind === 'confirmation' ? 'MANUAL_CONFIRMATION_SENT' : 'MANUAL_REMINDER_SENT',
+      `Triggered manual ${options.kind} (${options.channel}) for ${app.referenceNumber}.`
+    );
+
+    return { appointment: app, results };
+  });
 }
 
 export async function updateAppointmentNotes(

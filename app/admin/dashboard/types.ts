@@ -59,6 +59,9 @@ export interface DashboardService {
 
 export type GoogleMeetStatus = 'generated' | 'failed' | 'pending' | 'not_applicable';
 export type DeliveryEmailStatus = 'sent' | 'failed' | 'pending' | 'skipped';
+export type AppointmentSource = 'client_online' | 'admin_manual';
+export type MeetingMethod = 'google_meet' | 'phone_call' | 'physical';
+export type NotificationPreference = 'both' | 'email' | 'sms' | 'none';
 export type ReminderDeliveryStatus =
   | 'scheduled'
   | 'sent'
@@ -67,6 +70,13 @@ export type ReminderDeliveryStatus =
   | 'cancelled'
   | 'pending';
 
+export interface SmsStatusInfo {
+  configured: boolean;
+  provider: 'africastalking' | 'twilio' | 'none';
+  senderId?: string;
+  missingEnvVars: string[];
+}
+
 export interface DashboardAppointment {
   id: string;
   referenceNumber: string;
@@ -74,6 +84,17 @@ export interface DashboardAppointment {
   client?: DashboardClient;
   serviceId: string;
   serviceName?: string;
+  appointmentTitle?: string;
+  appointmentSource?: AppointmentSource;
+  meetingMethod?: MeetingMethod;
+  createdByAdminId?: string | null;
+  updatedByAdminId?: string | null;
+  notificationPreference?: NotificationPreference;
+  smsConsent?: boolean;
+  smsConfirmationStatus?: DeliveryEmailStatus;
+  smsConfirmationError?: string;
+  smsReminderStatus?: ReminderDeliveryStatus;
+  smsReminderError?: string;
   appointmentDate: string;
   startTime: string;
   endTime: string;

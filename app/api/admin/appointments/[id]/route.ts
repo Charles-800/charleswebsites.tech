@@ -6,16 +6,21 @@ import {
   cancelAppointment,
   completeAppointment,
   deleteAppointmentRecord,
+  editAppointment,
   getAppointmentById,
   rejectAppointment,
   rescheduleAppointment,
   retryAppointmentNotification,
   retryGoogleMeetGeneration,
+  sendManualAppointmentNotification,
   updateAppointmentNotes,
+  type AppointmentStatus,
+  type MeetingMethod,
+  type NotificationPreference,
   type RetryNotificationType,
 } from '@/lib/server/appointmentStore';
 import { extractBearerToken } from '@/lib/server/googleCalendar';
-import { isAllowedOrigin } from '@/lib/server/security';
+import { isAllowedOrigin, sanitizeSingleLine } from '@/lib/server/security';
 
 export async function GET(
   request: NextRequest,
@@ -138,6 +143,112 @@ export async function PATCH(
       }
       const updated = await retryAppointmentNotification(id, adminId, notificationType);
       return NextResponse.json({ ok: true, appointment: updated });
+    }
+
+    if (action === 'edit') {
+      const validMethods: MeetingMethod[] = ['google_meet', 'phone_call', 'physical'];
+      const validPrefs: NotificationPreference[] = ['both', 'email', 'sms', 'none'];
+      const validStatuses: AppointmentStatus[] = [
+        'PENDING',
+        'APPROVED',
+        'REJECTED',
+        'RESCHEDULED',
+        'COMPLETED',
+        'CANCELLED',
+      ];
+      const nextEmail =
+        body.email !== undefined ? sanitizeSingleLine(String(body.email), 150).toLowerCase() : undefined;
+      if (nextEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+        return NextResponse.json(
+          { ok: false, error: 'Please provide a valid client email address.' },
+          { status: 400 }
+        );
+      }
+      const nextDate =
+        body.appointmentDate !== undefined
+          ? sanitizeSingleLine(String(body.appointmentDate), 10)
+          : undefined;
+      if (nextDate && !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+        return NextResponse.json(
+          { ok: false, error: 'Invalid date format (expected YYYY-MM-DD).' },
+          { status: 400 }
+        );
+      }
+      const nextStart =
+        body.startTime !== undefined ? sanitizeSingleLine(String(body.startTime), 5) : undefined;
+      if (nextStart && !/^\d{2}:\d{2}$/.test(nextStart)) {
+        return NextResponse.json(
+          { ok: false, error: 'Invalid start time format (expected HH:MM).' },
+          { status: 400 }
+        );
+      }
+      const nextEnd =
+        body.endTime !== undefined && body.endTime !== ''
+          ? sanitizeSingleLine(String(body.endTime), 5)
+          : undefined;
+      if (nextEnd && !/^\d{2}:\d{2}$/.test(nextEnd)) {
+        return NextResponse.json(
+          { ok: false, error: 'Invalid end time format (expected HH:MM).' },
+          { status: 400 }
+        );
+      }
+      const rawMethod = String(body.meetingMethod || '').toLowerCase() as MeetingMethod;
+      const rawPref = String(body.notificationPreference || '').toLowerCase() as NotificationPreference;
+      const rawStatus = String(body.status || '').toUpperCase() as AppointmentStatus;
+      const durationMinutes =
+        body.durationMinutes !== undefined && body.durationMinutes !== ''
+          ? Number(body.durationMinutes)
+          : undefined;
+
+      const updated = await editAppointment(id, adminId, {
+        fullName:
+          body.fullName !== undefined ? sanitizeSingleLine(String(body.fullName), 120) : undefined,
+        email: nextEmail,
+        phone: body.phone !== undefined ? sanitizeSingleLine(String(body.phone), 50) : undefined,
+        company:
+          body.company !== undefined ? sanitizeSingleLine(String(body.company), 140) : undefined,
+        serviceId:
+          body.serviceId !== undefined ? sanitizeSingleLine(String(body.serviceId), 64) : undefined,
+        appointmentTitle:
+          body.appointmentTitle !== undefined
+            ? sanitizeSingleLine(String(body.appointmentTitle), 180)
+            : undefined,
+        appointmentDate: nextDate,
+        startTime: nextStart,
+        endTime: nextEnd,
+        durationMinutes: Number.isFinite(durationMinutes) ? durationMinutes : undefined,
+        meetingMethod: validMethods.includes(rawMethod) ? rawMethod : undefined,
+        meetingLocation:
+          body.meetingLocation !== undefined
+            ? sanitizeSingleLine(String(body.meetingLocation), 240)
+            : undefined,
+        projectDescription:
+          body.projectDescription !== undefined
+            ? String(body.projectDescription).trim().slice(0, 2000)
+            : undefined,
+        adminNotes:
+          body.adminNotes !== undefined ? String(body.adminNotes).trim().slice(0, 2000) : undefined,
+        status: validStatuses.includes(rawStatus) ? rawStatus : undefined,
+        notificationPreference: validPrefs.includes(rawPref) ? rawPref : undefined,
+        smsConsent: body.smsConsent !== undefined ? Boolean(body.smsConsent) : undefined,
+        googleAccessToken,
+      });
+      return NextResponse.json({ ok: true, appointment: updated });
+    }
+
+    if (action === 'send_confirmation' || action === 'send_reminder') {
+      const channelRaw = String(body.channel || 'email').toLowerCase();
+      const channel: 'email' | 'sms' | 'both' =
+        channelRaw === 'sms' || channelRaw === 'both' ? channelRaw : 'email';
+      const outcome = await sendManualAppointmentNotification(id, adminId, {
+        kind: action === 'send_confirmation' ? 'confirmation' : 'reminder',
+        channel,
+      });
+      return NextResponse.json({
+        ok: true,
+        appointment: outcome.appointment,
+        notificationResults: outcome.results,
+      });
     }
 
     return NextResponse.json({ ok: false, error: 'Unsupported update action.' }, { status: 400 });

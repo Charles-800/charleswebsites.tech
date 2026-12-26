@@ -626,14 +626,16 @@ export async function runGoogleCalendarDiagnostics(): Promise<GoogleCalendarDiag
 export async function createAppointmentCalendarEvent(
   params: {
     referenceNumber: string;
+    appointmentTitle?: string;
     serviceName: string;
     clientName: string;
-    clientEmail: string;
-    clientPhone: string;
+    clientEmail?: string;
+    clientPhone?: string;
     appointmentDate: string;
     startTime: string;
     endTime: string;
     meetingType: 'online' | 'physical';
+    meetingMethod?: 'google_meet' | 'phone_call' | 'physical';
     meetingLocation?: string;
     projectDescription?: string;
   },
@@ -661,37 +663,60 @@ export async function createAppointmentCalendarEvent(
   const normalizedEnd = params.endTime.slice(0, 5);
   const durationMinutes = calcDurationMinutes(normalizedStart, normalizedEnd);
   const timezone = process.env.TIMEZONE?.trim() || 'Africa/Nairobi';
+  const effectiveMethod =
+    params.meetingMethod || (params.meetingType === 'physical' ? 'physical' : 'google_meet');
+  const wantsMeet = effectiveMethod === 'google_meet';
+  const titleLabel = params.appointmentTitle?.trim() || params.serviceName;
+  const methodLabel =
+    effectiveMethod === 'google_meet'
+      ? 'Online (Google Meet)'
+      : effectiveMethod === 'phone_call'
+      ? 'Phone Call'
+      : 'Physical Meeting';
+  const validAttendeeEmail =
+    params.clientEmail &&
+    params.clientEmail.includes('@') &&
+    !params.clientEmail.toLowerCase().endsWith('.invalid')
+      ? params.clientEmail.trim()
+      : undefined;
 
   try {
     const startDateTime = `${params.appointmentDate}T${normalizedStart}:00+03:00`;
     const endDateTime = `${params.appointmentDate}T${normalizedEnd}:00+03:00`;
 
     const eventBody: Record<string, unknown> = {
-      summary: `${params.serviceName} — ${params.clientName} (${params.referenceNumber})`,
+      summary: `${titleLabel} — ${params.clientName} (${params.referenceNumber})`,
       description: [
         `Appointment Reference: ${params.referenceNumber}`,
         `Client Name: ${params.clientName}`,
-        `Client Email: ${params.clientEmail}`,
-        `Client Phone: ${params.clientPhone}`,
-        `Service / Purpose: ${params.serviceName}`,
+        validAttendeeEmail ? `Client Email: ${validAttendeeEmail}` : '',
+        params.clientPhone ? `Client Phone: ${params.clientPhone}` : '',
+        `Service / Type: ${params.serviceName}`,
+        params.appointmentTitle ? `Title: ${params.appointmentTitle}` : '',
         `Date: ${params.appointmentDate}`,
         `Start Time: ${normalizedStart} (${timezone})`,
         `Duration: ${durationMinutes} minutes`,
-        `Meeting Type: ${params.meetingType === 'online' ? 'Online (Google Meet)' : 'Physical Meeting'}`,
+        `Meeting Method: ${methodLabel}`,
+        effectiveMethod === 'physical' && params.meetingLocation
+          ? `Location: ${params.meetingLocation}`
+          : '',
         params.projectDescription ? `\nAppointment Description:\n${params.projectDescription}` : '',
       ]
         .filter(Boolean)
         .join('\n'),
       start: { dateTime: startDateTime, timeZone: timezone },
       end: { dateTime: endDateTime, timeZone: timezone },
-      attendees: [{ email: params.clientEmail, displayName: params.clientName }],
     };
 
-    if (params.meetingType === 'physical' && params.meetingLocation) {
+    if (validAttendeeEmail) {
+      eventBody.attendees = [{ email: validAttendeeEmail, displayName: params.clientName }];
+    }
+
+    if (effectiveMethod === 'physical' && params.meetingLocation) {
       eventBody.location = params.meetingLocation;
     }
 
-    if (params.meetingType === 'online') {
+    if (wantsMeet) {
       eventBody.conferenceData = {
         createRequest: {
           requestId: `cw-${params.referenceNumber}-${crypto.randomUUID()}`,
@@ -700,8 +725,9 @@ export async function createAppointmentCalendarEvent(
       };
     }
 
+    const eventQuery = wantsMeet ? 'conferenceDataVersion=1&sendUpdates=none' : 'sendUpdates=none';
     const res = await fetch(
-      `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events?conferenceDataVersion=1&sendUpdates=none`,
+      `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events?${eventQuery}`,
       {
         method: 'POST',
         headers: {
@@ -735,7 +761,7 @@ export async function createAppointmentCalendarEvent(
 
     // Wait and poll progressively while Google finishes creating the Meet room
     if (
-      params.meetingType === 'online' &&
+      wantsMeet &&
       !meetLink &&
       created.id &&
       conferenceStatus !== 'failure'
@@ -765,7 +791,7 @@ export async function createAppointmentCalendarEvent(
       }
     }
 
-    if (params.meetingType === 'online' && !meetLink) {
+    if (wantsMeet && !meetLink) {
       const errorMsg = conferenceStatus
         ? `Calendar event created, but Google Meet conference status is "${conferenceStatus}". Please retry Meet generation.`
         : 'Calendar event created, but Google did not return a valid Meet conference link. Ensure Google Meet is enabled for this Google account and retry.';
@@ -857,11 +883,18 @@ export async function updateAppointmentCalendarEvent(
     appointmentDate: string;
     startTime: string;
     endTime: string;
+    appointmentTitle?: string;
     serviceName: string;
     clientName: string;
     clientEmail?: string;
+    clientPhone?: string;
     referenceNumber: string;
     meetingType?: 'online' | 'physical';
+    meetingMethod?: 'google_meet' | 'phone_call' | 'physical';
+    meetingLocation?: string;
+    projectDescription?: string;
+    status?: 'confirmed' | 'tentative' | 'cancelled';
+    cancellationReason?: string;
     needsMeetLink?: boolean;
   },
   accessToken?: string
@@ -891,10 +924,28 @@ export async function updateAppointmentCalendarEvent(
   const timezone = process.env.TIMEZONE?.trim() || 'Africa/Nairobi';
   const normalizedStart = params.startTime.slice(0, 5);
   const normalizedEnd = params.endTime.slice(0, 5);
+  const effectiveMethod =
+    params.meetingMethod || (params.meetingType === 'physical' ? 'physical' : 'google_meet');
+  const titleLabel = params.appointmentTitle?.trim() || params.serviceName;
+  const summaryPrefix = params.status === 'cancelled' ? '[CANCELLED] ' : '';
+  const validAttendeeEmail =
+    params.clientEmail &&
+    params.clientEmail.includes('@') &&
+    !params.clientEmail.toLowerCase().endsWith('.invalid')
+      ? params.clientEmail.trim()
+      : undefined;
 
   try {
+    const durationMinutes = calcDurationMinutes(normalizedStart, normalizedEnd);
+    const methodLabel =
+      effectiveMethod === 'google_meet'
+        ? 'Online (Google Meet)'
+        : effectiveMethod === 'phone_call'
+        ? 'Phone Call'
+        : 'Physical Meeting';
+
     const patchBody: Record<string, unknown> = {
-      summary: `${params.serviceName} — ${params.clientName} (${params.referenceNumber})`,
+      summary: `${summaryPrefix}${titleLabel} — ${params.clientName} (${params.referenceNumber})`,
       start: {
         dateTime: `${params.appointmentDate}T${normalizedStart}:00+03:00`,
         timeZone: timezone,
@@ -903,9 +954,45 @@ export async function updateAppointmentCalendarEvent(
         dateTime: `${params.appointmentDate}T${normalizedEnd}:00+03:00`,
         timeZone: timezone,
       },
+      description: [
+        `Appointment Reference: ${params.referenceNumber}`,
+        `Client Name: ${params.clientName}`,
+        validAttendeeEmail ? `Client Email: ${validAttendeeEmail}` : '',
+        params.clientPhone ? `Client Phone: ${params.clientPhone}` : '',
+        `Service / Type: ${params.serviceName}`,
+        params.appointmentTitle ? `Title: ${params.appointmentTitle}` : '',
+        `Date: ${params.appointmentDate}`,
+        `Start Time: ${normalizedStart} (${timezone})`,
+        `Duration: ${durationMinutes} minutes`,
+        `Meeting Method: ${methodLabel}`,
+        effectiveMethod === 'physical' && params.meetingLocation
+          ? `Location: ${params.meetingLocation}`
+          : '',
+        params.status === 'cancelled'
+          ? `\nSTATUS: CANCELLED${params.cancellationReason ? ` — ${params.cancellationReason}` : ''}`
+          : '',
+        params.projectDescription ? `\nAppointment Description:\n${params.projectDescription}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
     };
 
-    const requestConference = params.meetingType === 'online' && params.needsMeetLink;
+    if (params.status) {
+      patchBody.status = params.status;
+    }
+
+    if (effectiveMethod === 'physical' && params.meetingLocation !== undefined) {
+      patchBody.location = params.meetingLocation;
+    } else if (effectiveMethod !== 'physical') {
+      patchBody.location = '';
+    }
+
+    if (validAttendeeEmail) {
+      patchBody.attendees = [{ email: validAttendeeEmail, displayName: params.clientName }];
+    }
+
+    const requestConference =
+      params.status !== 'cancelled' && effectiveMethod === 'google_meet' && params.needsMeetLink;
     if (requestConference) {
       patchBody.conferenceData = {
         createRequest: {

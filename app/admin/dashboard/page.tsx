@@ -19,6 +19,7 @@ import {
 import { getEmailTransportStatus } from '@/lib/server/emailService';
 import { getGoogleCalendarStatus } from '@/lib/server/googleCalendar';
 import { listChatLeads } from '@/lib/server/chatLeadsStore';
+import { getSmsGatewayStatus } from '@/lib/server/smsService';
 import AdminDashboardClient from './AdminDashboardClient';
 import type { DashboardTab } from './types';
 
@@ -104,6 +105,7 @@ export default async function AdminDashboardPage({
 
   const todayNairobi = getNairobiDateTimeParts().dateStr;
   const emailStatus = getEmailTransportStatus();
+  const smsStatus = getSmsGatewayStatus();
 
   return (
     <AdminDashboardClient
@@ -124,6 +126,7 @@ export default async function AdminDashboardPage({
       initialActivityLogs={activityLogs}
       initialCalendarStatus={calendarStatus}
       initialEmailStatus={emailStatus}
+      initialSmsStatus={smsStatus}
       initialChatLeads={chatLeads}
       todayNairobi={todayNairobi}
     />
